@@ -109,7 +109,7 @@ def run_lab_exercise(exercise: str, workspace: Path | None = None) -> dict:
         },
     }
     report_path = run_dir / "report.json"
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return {
         "run_id": run_id,
         "exercise": exercise,
