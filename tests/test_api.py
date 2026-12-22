@@ -149,8 +149,21 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
     api._agent_pending.clear()
     _dispatch_last_run.clear()
 
+
+    cross_origin = client.post(
+        "/api/agent/dispatch",
+        headers={"Origin": "https://attacker.example", "Host": "nexus-security-ai-cqwz.onrender.com"},
+        json={
+            "target": "app.heavendesigns.in",
+            "tool": "passive_recon",
+            "authorization_confirmed": True,
+        },
+    )
+    assert cross_origin.status_code == 403
+
     denied = client.post(
         "/api/agent/dispatch",
+        headers={"Origin": "https://nexus-security-ai-cqwz.onrender.com", "Host": "nexus-security-ai-cqwz.onrender.com"},
         json={
             "target": "app.heavendesigns.in",
             "tool": "passive_recon",
@@ -161,6 +174,7 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
 
     out_of_scope = client.post(
         "/api/agent/dispatch",
+        headers={"Origin": "https://nexus-security-ai-cqwz.onrender.com", "Host": "nexus-security-ai-cqwz.onrender.com"},
         json={
             "target": "outside.example",
             "tool": "passive_recon",
@@ -171,6 +185,7 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
 
     created = client.post(
         "/api/agent/dispatch",
+        headers={"Origin": "https://nexus-security-ai-cqwz.onrender.com", "Host": "nexus-security-ai-cqwz.onrender.com"},
         json={
             "target": "https://app.heavendesigns.in/",
             "tool": "passive_recon",
