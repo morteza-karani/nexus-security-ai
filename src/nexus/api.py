@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from nexus.engine import assessment_plan, authorize_exact_host, finding, score_findings
 
-app = FastAPI(title="NEXUS Security AI", version="0.5.0")
+app = FastAPI(title="NEXUS Security AI", version="0.6.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -46,6 +46,7 @@ class ChatMessage(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=30)
+    custom_prompt: str = Field(default="", max_length=12000)
 
 
 class AssessmentRequest(BaseModel):
@@ -141,7 +142,7 @@ async def health() -> dict:
     return {
         "status": "ok",
         "service": "NEXUS Security AI",
-        "version": "0.5.0",
+        "version": "0.6.0",
         "model_configured": configured,
         "model": os.getenv("NEXUS_MODEL") if configured else None,
         "live_assessment_configured": bool(_allowed_hosts()),
@@ -331,7 +332,7 @@ async def chat(request: ChatRequest) -> dict:
         })
     payload = {
         "model": model,
-        "messages": [{"role": "system", "content": SYSTEM_PROMPT}]
+        "messages": [{"role": "system", "content": (("راهنمای قابل ویرایش کاربر:\n" + request.custom_prompt.strip() + "\n\n") if request.custom_prompt.strip() else "") + SYSTEM_PROMPT}]
         + [item.model_dump() for item in request.messages],
         "temperature": 0.3,
         "stream": False,
