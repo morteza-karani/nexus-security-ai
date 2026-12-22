@@ -11,6 +11,12 @@ const authorizationCheck = document.getElementById('authorizationCheck');
 let toastTimer;
 let conversation = [];
 let busy = false;
+const promptDialog = document.getElementById("promptDialog");
+const agentPromptInput = document.getElementById("agentPrompt");
+const DEFAULT_AGENT_PROMPT = "تو NEXUS هستی؛ یک عامل ارشد امنیت سایبری و باگ‌بانتی، فارسی‌زبان و دقیق.\nدر تحلیل وب، API، شبکه، احراز هویت، کنترل دسترسی، منطق کسب‌وکار، پیکربندی، مهندسی معکوس و تحلیل بدافزار تخصص داشته باش.\nهمیشه ابتدا Scope و قوانین برنامه را بررسی کن؛ فرضیه را از یافته اثبات‌شده جدا کن؛ برای هر نتیجه شواهد، شدت، اطمینان، اثر، راهکار اصلاح و روش بازآزمایی ارائه بده.\nوقتی ابزار واقعی در دسترس نیست، صریح بگو و هرگز اجرای تست یا مشاهده‌ای را جعل نکن.\nبرای آزمایشگاه آفلاین، تحلیل ایستا/پویا، شبیه‌سازی بی‌خطر رفتار بدافزار و ساخت قواعد تشخیص YARA/Sigma را پیشنهاد بده؛ از ساخت قابلیت سرقت اطلاعات، جاسوسی، کی‌لاگر عملیاتی، ماندگاری مخفیانه یا تخریب خودداری کن.\nپاسخ‌ها را مرحله‌ای، عملی، کوتاه و به زبان فارسی بنویس؛ قبل از هر اقدام حساس، دامنه و اثر آن را روشن کن.";
+let customPrompt = localStorage.getItem("nexus_agent_prompt") || DEFAULT_AGENT_PROMPT;
+agentPromptInput.value = customPrompt;
+function chatPayload(messages) { return { messages, custom_prompt: customPrompt }; }
 
 function notify(message) {
   toast.textContent = message;
@@ -71,7 +77,7 @@ async function sendMessage() {
     const response = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: conversation.slice(-20) })
+      body: JSON.stringify(chatPayload(conversation.slice(-20)))
     });
     const data = await response.json();
     if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : data.detail?.message || 'خطا در دریافت پاسخ');
@@ -147,7 +153,7 @@ async function runAssessment() {
     const analysis = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: [{ role: 'user', content: analysisPrompt }] })
+      body: JSON.stringify(chatPayload([{ role: 'user', content: analysisPrompt }]))
     });
     const answer = await analysis.json();
     if (!analysis.ok) throw new Error(typeof answer.detail === 'string' ? answer.detail : answer.detail?.message || 'داده‌ها بررسی شدند اما مدل نتوانست تحلیل را برگرداند.');
@@ -189,6 +195,9 @@ document.getElementById('newChat').addEventListener('click', () => {
 document.getElementById('openSidebar').addEventListener('click', () => sidebar.classList.add('open'));
 document.getElementById('closeSidebar').addEventListener('click', () => sidebar.classList.remove('open'));
 document.getElementById('attachBtn').addEventListener('click', () => notify('امکان پیوست فایل در مرحله بعد اضافه می‌شود.'));
+document.getElementById('promptSettingsBtn').addEventListener('click', () => { agentPromptInput.value = customPrompt; promptDialog.showModal(); });
+document.getElementById('savePromptBtn').addEventListener('click', () => { customPrompt = agentPromptInput.value.trim(); localStorage.setItem('nexus_agent_prompt', customPrompt); promptDialog.close(); notify('مغز اختصاصی NEXUS ذخیره شد.'); });
+document.getElementById('resetPromptBtn').addEventListener('click', () => { agentPromptInput.value = DEFAULT_AGENT_PROMPT; });
 document.getElementById('aboutBtn').addEventListener('click', () => notify('NEXUS 0.5 — موتور تصمیم‌گیری ارزیابی امنیتی و جمع‌آوری شواهد'));
 document.getElementById('agentsNav').addEventListener('click', () => { input.value = 'نقش موتور ارزیابی NEXUS، Scope مجاز، برنامه آزمون و یافته‌های قابل اثبات را برایم توضیح بده.'; resizeInput(); input.focus(); });
 checkHealth();
