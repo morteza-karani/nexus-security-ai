@@ -37,6 +37,21 @@ class HackerOneIntegrationTests(unittest.TestCase):
         self.assertTrue(result["assets"][0]["eligible"])
         self.assertFalse(result["assets"][1]["eligible"])
 
+
+    def test_exact_eligible_host_is_required(self):
+        scope = {"assets": [
+            {"asset_identifier": "https://app.example.com/", "eligible": True},
+            {"asset_identifier": "*.example.com", "eligible": True},
+            {"asset_identifier": "blocked.example.com", "eligible": False},
+        ]}
+        with patch.object(hackerone_api, "program_scope", new=AsyncMock(return_value=scope)):
+            result = asyncio.run(hackerone_api.assert_eligible_host("sample-program", "app.example.com"))
+            self.assertTrue(result["eligible"])
+        with patch.object(hackerone_api, "program_scope", new=AsyncMock(return_value=scope)):
+            with self.assertRaises(HTTPException) as caught:
+                asyncio.run(hackerone_api.assert_eligible_host("sample-program", "sub.example.com"))
+        self.assertEqual(caught.exception.status_code, 403)
+
     def test_invalid_program_handle_is_rejected(self):
         with self.assertRaises(HTTPException) as caught:
             asyncio.run(hackerone_api.program_scope("../other"))
