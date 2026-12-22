@@ -371,7 +371,7 @@ _AGENT_MAX_QUEUE = 50
 
 class AgentJobRequest(BaseModel):
     target: str = Field(min_length=3, max_length=253)
-    tool: Literal["http_headers", "tool_inventory", "passive_recon"] = "http_headers"
+    tool: Literal["http_headers", "tool_inventory", "passive_recon", "package_inventory"] = "http_headers"
     authorization_confirmed: bool
 
 
@@ -464,6 +464,20 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
             "scanned_path_directories": min(int(safe_result.get("scanned_path_directories", 0)), 500),
             "discovery_method": "PATH executable enumeration; no programs executed",
         }
+    elif job["tool"] == "package_inventory":
+        packages = safe_result.get("packages", [])
+        safe_packages = []
+        if isinstance(packages, list):
+            for item in packages[:2500]:
+                if isinstance(item, dict):
+                    safe_packages.append({"name": str(item.get("name", ""))[:160], "version": str(item.get("version", ""))[:120]})
+        try:
+            package_count = max(0, min(int(safe_result.get("installed_package_count", len(safe_packages))), 100000))
+        except (TypeError, ValueError):
+            package_count = len(safe_packages)
+        safe_result = {"packages": safe_packages, "installed_package_count": package_count,
+                       "reported_count": len(safe_packages), "truncated": bool(safe_result.get("truncated", False)),
+                       "discovery_method": "dpkg-query read-only package metadata"}
     elif job["tool"] == "passive_recon":
         records = safe_result.get("records", [])
         safe_records = []
