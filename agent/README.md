@@ -80,3 +80,15 @@ The inventory response includes an `adapter` field for each discovered executabl
 - `inventory_only`: the executable is detected, but no execution adapter is currently implemented.
 
 This distinction is intentional: detection does not mean that NEXUS can safely invoke every installed binary. New adapters are added as fixed, typed operations with bounded output and exact scope checks, not as arbitrary shell execution.
+
+
+## Curated security-tool readiness catalog
+
+The `tool_inventory` response now includes a `security_tools` catalog for high-value Kali tools across recon, web testing, network analysis, TLS, frameworks, password auditing, forensics, mobile, and reverse engineering. Each entry reports whether the executable is installed and whether NEXUS has a fixed adapter for it.
+
+Current fixed adapter mappings are deliberately explicit:
+- `dig` → `passive_recon`
+- `curl` → `http_headers` (the operation uses Python's HTTPS client; it does not launch curl)
+- `nmap`, `whatweb`, `sslscan` → `live_surface_assessment`
+
+Tools such as Metasploit, Nuclei, SQLmap, Burp Suite, Ghidra, Frida, and Hashcat may appear in the curated catalog when installed, but are marked `inventory_only` until a dedicated, reviewed adapter is implemented. Listing a tool is not a claim that it can already be run. No arbitrary shell or model-generated command execution is provided.
