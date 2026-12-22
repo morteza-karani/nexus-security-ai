@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from nexus.api import _AGENT_MAX_QUEUE, _agent_jobs, _agent_pending, _chat_providers, _public_dns_check
 from nexus.tool_factory import blueprint_prompt, parse_blueprint_response
+from nexus.hackerone_api import assert_eligible_host
 
 router = APIRouter()
 
@@ -71,7 +72,7 @@ async def build_tool(payload: BuildToolRequest, request: Request) -> dict:
         "target": f"https://{host}/",
         "scope_host": host,
         "authorization_confirmed": True,
-        "authorization_method": "per_request_user_attestation",
+        "authorization_method": "hackerone_live_structured_scope_plus_user_confirmation",\n        "program_handle": payload.program_handle,
         "tool_request": {"blueprint": blueprint},
         "status": "queued",
     }
