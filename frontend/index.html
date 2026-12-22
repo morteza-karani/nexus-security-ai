@@ -73,11 +73,11 @@
             <div class="hackerone-scope-controls"><label for="hackeroneProgram">برنامه HackerOne</label><select id="hackeroneProgram"><option value="">بارگذاری برنامه‌ها از HackerOne…</option></select><label for="hackeroneAsset">دارایی‌های داخل Scope</label><select id="hackeroneAsset" disabled><option value="">ابتدا یک برنامه انتخاب کن</option></select><button id="loadHackerOneBtn" class="assessment-btn" type="button">↻ دریافت برنامه‌ها و Scope</button><p class="assessment-note" id="hackeroneScopeStatus">اختیاری: اگر اتصال HackerOne تنظیم شده باشد می‌توانی Scope را خودکار وارد کنی؛ در غیر این صورت آدرس هدف را دستی وارد کن.</p><details class="hackerone-policy"><summary>مشاهده Policy و موارد مستثنا</summary><pre id="hackeronePolicyText">هنوز Policy بارگذاری نشده است.</pre><ul id="hackeroneExclusions"></ul></details></div>
             <label for="targetInput">آدرس هدف (ورود دستی آزاد)</label>
             <input id="targetInput" type="url" value="" placeholder="https://your-authorized-domain.example" autocomplete="url">
-            <label class="authorization-check"><input id="authorizationCheck" type="checkbox"><span>مالک این سامانه هستم یا مجوز کتبی و محدوده مشخص برای آزمون آن دارم.</span></label>
+            <label class="authorization-check"><input id="authorizationCheck" type="checkbox"><span>مالک این سامانه هستم یا از مالک آن اجازه صریح (شفاهی یا کتبی) برای آزمون این دامنه دارم.</span></label>
             <button id="assessmentBtn" class="assessment-btn"><span>▶</span> اجرای آزمون زنده</button>
             <button id="kaliInventoryBtn" class="assessment-btn"><span>⌘</span> بررسی ابزارهای Kali</button>
             <button id="kaliDnsBtn" class="assessment-btn"><span>◎</span> شناسایی غیرفعال DNS با Kali</button>
-            <p class="assessment-note">هدف را برای هر آزمون خودت وارد کن؛ فهرست ثابت دامنه در کد وجود ندارد. فقط سامانه‌ای را وارد کن که مالک آن هستی یا مجوز صریح تستش را داری.</p>
+            <p class="assessment-note">هدف را برای هر آزمون خودت وارد کن؛ فهرست ثابت دامنه در کد وجود ندارد. برای شروع، تأیید داخل برنامه کافی است؛ لازم نیست فایل یا مدرک مجوز بارگذاری کنی. فقط هدفی را وارد کن که مالک آن هستی یا اجازه صریح (شفاهی یا کتبی) آزمونش را گرفته‌ای.</p>
             <p class="assessment-note">موتور فعلی هدرها، TLS، CORS، کوکی‌ها و فراداده عمومی امنیت را بررسی می‌کند. آزمون‌های احراز هویت و منطق برنامه هنوز فعال نیستند؛ تست مخرب و brute force اجرا نمی‌شود.</p>
           </section>
           <div class="suggestions">
