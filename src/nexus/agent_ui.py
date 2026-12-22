@@ -27,6 +27,12 @@ async def dispatch_agent_job(payload: AgentDispatchRequest, request: Request) ->
     if not payload.authorization_confirmed:
         raise HTTPException(status_code=403, detail="ابتدا مجوز و مالکیت هدف را تأیید کن.")
 
+    origin = request.headers.get("origin", "")
+    request_host = request.headers.get("host", "").lower()
+    parsed_origin = urlparse(origin)
+    if not origin or parsed_origin.scheme != "https" or parsed_origin.netloc.lower() != request_host:
+        raise HTTPException(status_code=403, detail="درخواست باید از رابط اصلی NEXUS ارسال شود.")
+
     parsed = urlparse(payload.target if "://" in payload.target else "https://" + payload.target)
     host = (parsed.hostname or "").lower().rstrip(".")
     if (
