@@ -21,34 +21,32 @@ uvicorn nexus.api:app --reload
 
 Open http://127.0.0.1:8000
 
-## Configure an OpenAI-compatible model
+## Configure OpenRouter free models
 
-Set these environment variables in the server environment (never in frontend JavaScript):
+NEXUS uses the existing OpenRouter API key and the `openrouter/free` router. OpenRouter selects an available zero-priced text model for each request; no separate Gemini, NVIDIA, Groq, or other provider key is needed.
 
-- `NEXUS_API_BASE_URL`: provider API base URL, without the trailing `/chat/completions` path.
-- `NEXUS_API_KEY`: secret provider key.
-- `NEXUS_MODEL`: exact model identifier supported by the primary provider.
-- `NEXUS_FALLBACK_API_BASE_URL`: optional fallback provider base URL, without `/chat/completions`.
-- `NEXUS_FALLBACK_API_KEY`: optional fallback provider secret key.
-- `NEXUS_FALLBACK_MODEL`: optional fallback model identifier.
-- `NEXUS_PRIMARY_PROVIDER_NAME` / `NEXUS_FALLBACK_PROVIDER_NAME`: optional display names.
+Set only these server-side environment variables in Render:
 
-For Gemini API, use `https://generativelanguage.googleapis.com/v1beta/openai` as the fallback base URL and a model enabled for your AI Studio project's free-tier quota (for example, check the current Gemini Flash model list). NEXUS tries the primary provider first and switches to the fallback if the request fails. Provider quotas and free access are account-specific; failover does not make paid models free.
+- `NEXUS_API_BASE_URL=https://openrouter.ai/api/v1`
+- `NEXUS_API_KEY=your_existing_openrouter_key`
 
-Example for Windows CMD (values are placeholders; do not commit real keys):
+NEXUS pins chat requests to `openrouter/free`; it does not accept a paid model ID from `NEXUS_MODEL` and does not use the old Gemini fallback variables. The response reports the actual model returned by OpenRouter when available.
+
+Free-model availability, provider capacity, and rate limits can change. OpenRouter documents a 50-request/day limit for free-variant models on accounts that have not purchased credits. A zero-priced model is not a guarantee of unlimited uptime or production capacity. NEXUS must not silently switch to a paid model.
+
+Example for Windows CMD (values are placeholders; never commit real keys):
 
 ```cmd
-set NEXUS_API_BASE_URL=https://YOUR-PROVIDER.example/v1
-set NEXUS_API_KEY=YOUR_SECRET_KEY
-set NEXUS_MODEL=YOUR_MODEL_ID
+set NEXUS_API_BASE_URL=https://openrouter.ai/api/v1
+set NEXUS_API_KEY=YOUR_EXISTING_OPENROUTER_KEY
 uvicorn nexus.api:app --reload
 ```
 
-If these values are absent, the chat API returns a clear configuration message instead of pretending an AI model is connected.
+If these values are absent or the base URL is not OpenRouter, the chat API reports that a model is not configured.
 
 ## Render deployment
 
-The repository includes a free-plan Render Blueprint in `render.yaml`. Deploy it from the Render Dashboard and add the three provider environment variables only after choosing a compatible provider. Free service availability and provider access depend on their current terms and quotas.
+Keep the existing OpenRouter key in Render Environment Variables. Set the base URL to `https://openrouter.ai/api/v1`. No additional provider key is required. Remove obsolete `NEXUS_FALLBACK_*` variables after deployment; they are no longer used.
 
 ## Safety model
 

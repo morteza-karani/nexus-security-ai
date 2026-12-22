@@ -352,22 +352,22 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
 
 
 def _chat_providers() -> list[dict[str, str]]:
-    """Return only fully configured providers, in failover order."""
-    candidates = [
-        {
-            "name": os.getenv("NEXUS_PRIMARY_PROVIDER_NAME", "OpenRouter").strip() or "Primary",
-            "base_url": os.getenv("NEXUS_API_BASE_URL", "").strip().rstrip("/"),
-            "api_key": os.getenv("NEXUS_API_KEY", "").strip(),
-            "model": os.getenv("NEXUS_MODEL", "").strip(),
-        },
-        {
-            "name": os.getenv("NEXUS_FALLBACK_PROVIDER_NAME", "Gemini").strip() or "Fallback",
-            "base_url": os.getenv("NEXUS_FALLBACK_API_BASE_URL", "").strip().rstrip("/"),
-            "api_key": os.getenv("NEXUS_FALLBACK_API_KEY", "").strip(),
-            "model": os.getenv("NEXUS_FALLBACK_MODEL", "").strip(),
-        },
-    ]
-    return [item for item in candidates if all(item[key] for key in ("base_url", "api_key", "model"))]
+    """Configure OpenRouter's guaranteed-free model router; never use paid model IDs."""
+    base_url = os.getenv("NEXUS_API_BASE_URL", "").strip().rstrip("/")
+    api_key = os.getenv("NEXUS_API_KEY", "").strip()
+    if not base_url or not api_key:
+        return []
+    # Keep this feature pinned to OpenRouter. The free router selects an eligible
+    # zero-priced model per request, avoiding stale hard-coded model identifiers.
+    from urllib.parse import urlparse
+    if urlparse(base_url).hostname not in {"openrouter.ai", "api.openrouter.ai"}:
+        return []
+    return [{
+        "name": "OpenRouter Free Router",
+        "base_url": base_url,
+        "api_key": api_key,
+        "model": "openrouter/free",
+    }]
 
 
 @app.post("/api/chat")
@@ -402,7 +402,7 @@ async def chat(request: ChatRequest) -> dict:
                 raise ValueError("Provider returned an empty response")
             return {
                 "reply": answer,
-                "model": provider["model"],
+                "model": data.get("model") or provider["model"],
                 "provider": provider["name"],
                 "fallback_used": index > 0,
             }
