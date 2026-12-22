@@ -287,7 +287,7 @@ def run_live_surface_assessment(target: str, scope_host: str, authorization_conf
                 partial = partial.decode("utf-8", errors="replace")
             results.append({"tool": name, "available": True, "returncode": 124, "output": (str(partial) + "\nTimed out; partial output only.")[:12000]})
     try:
-        results.append(run_web_exposure_metadata("https://" + host + "/"))
+        results.append(run_web_exposure_metadata("https://" + host + "/", scope_host, authorization_confirmed))
     except Exception as exc:
         results.append({"tool": "web_exposure_metadata", "available": True, "returncode": 1, "output": str(exc)[:1000]})
     return {"target": host, "results": results, "scope": "exact allowlisted host; fixed low-rate TCP/TLS/web fingerprint checks plus HEAD-only exposure metadata checks", "note": "No exploitation, credential attempts, directory brute force, denial-of-service, response-body retrieval, redirects, or state-changing requests were run."}
