@@ -11,14 +11,13 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from nexus.api import _AGENT_MAX_QUEUE, _agent_jobs, _agent_pending, _public_dns_check
-from nexus.hackerone_api import assert_eligible_host
-
+ 
 router = APIRouter()
 _dispatch_last_run: dict[str, float] = {}
 
 
 class AgentDispatchRequest(BaseModel):
-    program_handle: str = Field(min_length=1, max_length=120)
+    program_handle: str | None = Field(default=None, min_length=1, max_length=120)
     target: str = Field(min_length=3, max_length=253)
     tool: Literal["tool_inventory", "passive_recon", "http_headers", "package_inventory", "live_surface_assessment"]
     authorization_confirmed: bool
@@ -56,7 +55,9 @@ async def dispatch_agent_job(payload: AgentDispatchRequest, request: Request) ->
     if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
     await _public_dns_check(host)
-    await assert_eligible_host(payload.program_handle, host)
+    if payload.program_handle:
+        from nexus.hackerone_api import assert_eligible_host
+        await assert_eligible_host(payload.program_handle, host)
 
     client_ip = request.client.host if request.client else "unknown"
     now = asyncio.get_running_loop().time()
@@ -73,7 +74,7 @@ async def dispatch_agent_job(payload: AgentDispatchRequest, request: Request) ->
         "target": f"https://{host}/",
         "scope_host": host,
         "authorization_confirmed": True,
-        "authorization_method": "hackerone_live_structured_scope_plus_user_confirmation",
+        "authorization_method": "hackerone_live_scope_plus_user_confirmation" if payload.program_handle else "per_request_owner_or_authorized_operator_attestation",
         "program_handle": payload.program_handle,
         "status": "queued",
     }
