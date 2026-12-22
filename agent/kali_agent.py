@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""NEXUS Kali bridge: executes one fixed HTTPS header check, never arbitrary shell commands."""
+"""NEXUS Kali bridge: fixed, scope-checked tools only; never runs arbitrary shell."""
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import time
 import urllib.error
 import urllib.parse
@@ -15,6 +16,16 @@ ALLOWED = {x.strip().lower().rstrip(".") for x in os.getenv("NEXUS_AGENT_ALLOWED
 POLL_SECONDS = 10
 MAX_RESPONSE_HEADERS = 40
 
+# Presence-only catalog. Discovery never launches these programs.
+TOOL_CATALOG = {
+    "recon": ["amass", "subfinder", "assetfinder", "dnsx", "httpx", "whois", "dig", "host", "nslookup"],
+    "web": ["curl", "wget", "whatweb", "nikto", "nuclei", "ffuf", "gobuster", "feroxbuster", "dirsearch", "wpscan", "sqlmap", "zaproxy", "burpsuite"],
+    "network": ["nmap", "masscan", "rustscan", "nc", "netcat", "socat", "tcpdump", "tshark", "wireshark"],
+    "tls": ["openssl", "testssl.sh", "sslscan"],
+    "forensics": ["file", "strings", "exiftool", "binwalk", "yara", "volatility3"],
+    "password_audit": ["john", "hashcat", "hydra"],
+    "frameworks": ["msfconsole", "msfvenom"],
+}
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -40,6 +51,19 @@ def request_json(path: str, method: str = "GET", data: dict | None = None) -> di
         raise RuntimeError(f"NEXUS HTTP {exc.code}") from exc
 
 
+def discover_tools() -> dict:
+    """Return a bounded inventory based only on PATH lookup; do not execute tools."""
+    inventory = []
+    for category, names in TOOL_CATALOG.items():
+        for name in names:
+            inventory.append({
+                "name": name,
+                "category": category,
+                "installed": shutil.which(name) is not None,
+            })
+    return {"inventory": inventory}
+
+
 def run_http_headers(target: str) -> dict:
     parsed = urllib.parse.urlparse(target)
     host = (parsed.hostname or "").lower().rstrip(".")
@@ -47,7 +71,7 @@ def run_http_headers(target: str) -> dict:
         raise ValueError("Target is not an allowed HTTPS host.")
     if parsed.username or parsed.password or parsed.port not in (None, 443) or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
         raise ValueError("Only the HTTPS origin is permitted.")
-    req = urllib.request.Request(target, method="GET", headers={"User-Agent": "NEXUS-Kali-Agent/0.1"})
+    req = urllib.request.Request(target, method="GET", headers={"User-Agent": "NEXUS-Kali-Agent/0.2"})
     try:
         response = OPENER.open(req, timeout=12)
     except urllib.error.HTTPError as exc:
@@ -65,6 +89,7 @@ def main() -> None:
     if not ALLOWED:
         raise SystemExit("Set NEXUS_AGENT_ALLOWED_TARGETS to the exact authorized host list.")
     print("NEXUS Kali Agent connected. Ctrl+C to stop.")
+    print("Tool discovery: PATH lookup only; no tool is launched.")
     while True:
         try:
             envelope = request_json("/api/agent/poll")
@@ -75,16 +100,25 @@ def main() -> None:
             result = {}
             status = "completed"
             try:
-                if job.get("tool") != "http_headers":
+                tool = job.get("tool")
+                if tool == "tool_inventory":
+                    result = discover_tools()
+                elif tool == "http_headers":
+                    result = run_http_headers(job["target"])
+                else:
                     raise ValueError("Unsupported tool.")
-                result = run_http_headers(job["target"])
             except Exception as exc:
                 status = "failed"
                 result = {"error": str(exc)}
             request_json("/api/agent/result", "POST", {
                 "job_id": job["job_id"], "status": status, "result": result
             })
-            print(f"Job {job['job_id'][:8]}: {status}")
+            if job.get("tool") == "tool_inventory" and status == "completed":
+                found = result.get("inventory", [])
+                count = sum(1 for item in found if item["installed"])
+                print(f"Tool inventory reported: {count}/{len(found)} tools detected.")
+            else:
+                print(f"Job {job['job_id'][:8]}: {status}")
         except KeyboardInterrupt:
             print("\nAgent stopped.")
             break
