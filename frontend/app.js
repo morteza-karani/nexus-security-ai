@@ -254,7 +254,7 @@ async function runToolBuilderRequest(message, request) {
     const jobId = data.job.job_id;
     pending.bubble.textContent = 'طرح «' + (blueprint.name || 'ابزار جدید') + '» ساخته شد؛ منتظر اعتبارسنجی و ثبت در Kali هستم…';
     let completed = false;
-    for (let attempt = 0; attempt < 90; attempt++) {
+    for (let attempt = 0, maxAttempts = tool === 'autonomous_assessment' ? 180 : 90; attempt < maxAttempts; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       const statusResponse = await fetch('/api/agent/status/' + encodeURIComponent(jobId));
       const statusData = await statusResponse.json();
@@ -477,11 +477,11 @@ async function runKaliJob(tool, label) {
         } else if (tool === 'autonomous_assessment') {
           const stages = Array.isArray(result.stages) ? result.stages : [];
           pending.bubble.textContent = 'ارزیابی خودکار چندمرحله‌ای برای ' + (result.target || target) +
-            '\\nمراحل موفق: ' + (result.completed_stages ?? 0) + ' از ' + (result.total_stages ?? stages.length) +
-            '\\n\\n' + stages.map(stage => 'مرحله: ' + stage.stage + ' | ' + stage.status +
-              (stage.error ? '\\nخطا: ' + stage.error : '') +
-              (stage.evidence ? '\\nشواهد: ' + JSON.stringify(stage.evidence, null, 2) : '')).join('\\n\\n') +
-            '\\n\\n' + (result.interpretation || '');
+            '\nمراحل موفق: ' + (result.completed_stages ?? 0) + ' از ' + (result.total_stages ?? stages.length) +
+            '\n\n' + stages.map(stage => 'مرحله: ' + stage.stage + ' | ' + stage.status +
+              (stage.error ? '\nخطا: ' + stage.error : '') +
+              (stage.evidence ? '\nشواهد: ' + JSON.stringify(stage.evidence, null, 2) : '')).join('\n\n') +
+            '\n\n' + (result.interpretation || '');
           let webEvidence = null;
           try {
             const assessmentResponse = await fetch('/api/assessment', {
@@ -491,11 +491,11 @@ async function runKaliJob(tool, label) {
             });
             const assessmentData = await assessmentResponse.json();
             if (assessmentResponse.ok) webEvidence = assessmentData;
-            else pending.bubble.textContent += '\\n\\nبررسی تکمیلی وب اجرا نشد: ' + (assessmentData.detail || 'خطای نامشخص');
+            else pending.bubble.textContent += '\n\nبررسی تکمیلی وب اجرا نشد: ' + (assessmentData.detail || 'خطای نامشخص');
           } catch (assessmentError) {
-            pending.bubble.textContent += '\\n\\nبررسی تکمیلی وب در دسترس نبود: ' + (assessmentError.message || 'خطا');
+            pending.bubble.textContent += '\n\nبررسی تکمیلی وب در دسترس نبود: ' + (assessmentError.message || 'خطا');
           }
-          const analysisPrompt = 'شواهد زیر از اجرای واقعی ابزارهای NEXUS روی هدفی که اپراتور مجاز اعلام کرده جمع شده‌اند. به فارسی تحلیل کن؛ مشاهدات قطعی را از فرضیه جدا کن، false positive را مشخص کن، برای هر مورد شواهد و شدت و راهکار اصلاح و retest بده. هیچ تستی را که در شواهد نیست انجام‌شده ادعا نکن. دسته‌های بررسی‌نشده OWASP را صریحاً not assessed اعلام کن.\\n\\n' +
+          const analysisPrompt = 'شواهد زیر از اجرای واقعی ابزارهای NEXUS روی هدفی که اپراتور مجاز اعلام کرده جمع شده‌اند. به فارسی تحلیل کن؛ مشاهدات قطعی را از فرضیه جدا کن، false positive را مشخص کن، برای هر مورد شواهد و شدت و راهکار اصلاح و retest بده. هیچ تستی را که در شواهد نیست انجام‌شده ادعا نکن. دسته‌های بررسی‌نشده OWASP را صریحاً not assessed اعلام کن.\n\n' +
             JSON.stringify({ kali_assessment: result, web_assessment: webEvidence });
           const analysisResponse = await fetch('/api/chat', {
             method: 'POST',
