@@ -386,7 +386,7 @@ async def chat(request: ChatRequest) -> dict:
             "code": "model_not_configured",
             "message": "هنوز هیچ ارائه‌دهنده مدل هوش مصنوعی در تنظیمات سرور تعریف نشده است.",
         })
-    base_messages = [{"role": "system", "content": (("راهنمای قابل ویرایش کاربر:\\n" + request.custom_prompt.strip() + "\\n\\n") if request.custom_prompt.strip() else "") + SYSTEM_PROMPT}]
+    base_messages = [{"role": "system", "content": (("راهنمای قابل ویرایش کاربر:\n" + request.custom_prompt.strip() + "\n\n") if request.custom_prompt.strip() else "") + SYSTEM_PROMPT}]
     base_messages.extend(item.model_dump() for item in request.messages)
     last_error: Exception | None = None
     max_continuations = 2
@@ -435,12 +435,12 @@ async def chat(request: ChatRequest) -> dict:
                     continuation_count += 1
 
             return {
-                "reply": "\\n\\n".join(answer_parts),
+                "reply": "\n\n".join(answer_parts),
                 "model": model_name,
                 "provider": provider["name"],
                 "fallback_used": index > 0,
                 "finish_reason": finish_reason,
-                "completion_status": "truncated" if finish_reason == "length" else "complete",
+                "completion_status": "truncated" if finish_reason == "length" else ("complete" if finish_reason == "stop" else "incomplete"),
                 "continuation_count": continuation_count,
             }
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
