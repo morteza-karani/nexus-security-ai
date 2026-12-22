@@ -224,7 +224,7 @@ async function runToolBuilderRequest(message, request) {
     const response = await fetch('/api/agent/build-tool', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ request: request.request, target, authorization_confirmed: true })
+      body: JSON.stringify({ request: request.request, target, program_handle, authorization_confirmed: true })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'ثبت درخواست ساخت ابزار ناموفق بود.');
