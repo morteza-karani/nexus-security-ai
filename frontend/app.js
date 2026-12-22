@@ -224,6 +224,77 @@ function parseToolBuildRequest(message) {
   }
   return null;
 }
+
+function parseLabRequest(message) {
+  const parts = message.trim().toLowerCase().split(/\s+/);
+  if (parts[0] !== "/lab" || !["run", "test"].includes(parts[1])) return null;
+  const requested = parts[2] || "all";
+  if (parts.length > 3 || !["all", "input-recorder", "trojan-sim"].includes(requested)) return null;
+  return { exercise: requested === "input-recorder" ? "input_recorder" : requested === "trojan-sim" ? "trojan_sim" : "all" };
+}
+
+async function runLabRequest(message, request) {
+  if (busy) return;
+  welcome.hidden = true;
+  busy = true;
+  sendBtn.disabled = true;
+  sendBtn.textContent = "…";
+  addMessage(message, "user");
+  const pending = addMessage("درخواست آزمایشگاه دفاعی به Kali Agent ارسال می‌شود…", "assistant");
+  try {
+    const response = await fetch("/api/agent/lab/dispatch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ exercise: request.exercise })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "ثبت آزمایش ناموفق بود.");
+    const jobId = data.job.job_id;
+    pending.bubble.textContent = "آزمایش ثبت شد؛ منتظر اجرای محلی در Kali هستم…";
+    let completed = false;
+    for (let attempt = 0; attempt < 90; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      const statusResponse = await fetch("/api/agent/status/" + encodeURIComponent(jobId));
+      const statusData = await statusResponse.json();
+      if (!statusResponse.ok) throw new Error(statusData.detail || "وضعیت آزمایش قابل دریافت نیست.");
+      const job = statusData.job;
+      if (job.status === "completed") {
+        const result = job.result || {};
+        pending.bubble.textContent = "گزارش اجرای آزمایشگاه دفاعی NEXUS" +
+          "\nشناسه اجرا: " + (result.run_id || "نامشخص") +
+          "\nتمرین: " + (result.exercise || request.exercise) +
+          "\nنتیجه تست‌ها: " + (result.all_checks_passed ? "همه موفق" : "نیازمند بررسی") +
+          "\n\n" + (result.checks || []).map(item => (item.passed ? "✓ " : "✗ ") + item.name + " — " + item.details).join("\n") +
+          "\n\nفایل‌های ساخته‌شده:\n" + (result.artifacts || []).map(item => item.kind + " — " + item.path + " (" + item.bytes + " bytes)").join("\n") +
+          "\nگزارش کامل روی Kali: " + (result.report_path || "نامشخص") +
+          "\n\nایمنی: " + JSON.stringify(result.safety || {});
+        const prompt = "تو مربی و تحلیلگر دفاعی NEXUS هستی. گزارش واقعی زیر را به فارسی تحلیل کن؛ بگو هر تمرین چه چیزی را نشان می‌دهد و چه چیزی را اثبات نمی‌کند. قابلیت یا تستی خارج از گزارش ادعا نکن و سه تمرین بعدی امن و محلی پیشنهاد بده.\n\n" + JSON.stringify(result);
+        const analysisResponse = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(chatPayload([{ role: "user", content: prompt }]))
+        });
+        const analysisData = await analysisResponse.json();
+        if (!analysisResponse.ok) throw new Error(analysisData.detail?.message || analysisData.detail || "مدل نتوانست گزارش را تحلیل کند.");
+        addMessage(analysisData.reply, "assistant");
+        notify(result.all_checks_passed ? "آزمایشگاه اجرا شد و همه بررسی‌ها موفق بودند." : "آزمایشگاه اجرا شد؛ بعضی بررسی‌ها نیازمند بازبینی‌اند.");
+        completed = true;
+        break;
+      }
+      if (job.status === "failed") throw new Error(job.result?.error || "اجرای آزمایش در Kali ناموفق بود.");
+    }
+    if (!completed) pending.bubble.textContent = "آزمایش در صف است یا پاسخ Kali دیر رسیده است. شناسه: " + jobId;
+  } catch (error) {
+    pending.bubble.textContent = "اجرای آزمایشگاه ناموفق بود: " + (error.message || "خطای نامشخص");
+    notify(error.message || "خطا در اجرای آزمایشگاه");
+  } finally {
+    busy = false;
+    sendBtn.disabled = false;
+    sendBtn.textContent = "↑";
+    input.focus();
+  }
+}
+
 async function runToolBuilderRequest(message, request) {
   if (!authorizationCheck.checked) {
     notify('برای ساخت و ثبت طرح ابزار، ابتدا مجوز هدف را تأیید کن.');
@@ -292,6 +363,8 @@ async function runToolBuilderRequest(message, request) {
 async function sendMessage() {
   const value = input.value.trim();
   if (!value || busy) return;
+  const labRequest = parseLabRequest(value);
+  if (labRequest) { input.value = ''; resizeInput(); await runLabRequest(value, labRequest); return; }
   const buildRequest = parseToolBuildRequest(value);
   if (buildRequest) { input.value = ''; resizeInput(); await runToolBuilderRequest(value, buildRequest); return; }
   welcome.hidden = true;
@@ -543,6 +616,7 @@ document.getElementById('kaliInventoryQuickBtn').addEventListener('click', () =>
 document.getElementById('kaliDnsQuickBtn').addEventListener('click', () => runKaliJob('passive_recon', 'شناسایی غیرفعال DNS'));
 document.getElementById('kaliPackagesQuickBtn').addEventListener('click', () => runKaliJob('package_inventory', 'فهرست بسته‌های نصب‌شده Kali'));
 document.getElementById('kaliLiveQuickBtn').addEventListener('click', () => runKaliJob('autonomous_assessment', 'اجرای ارزیابی خودکار چندمرحله‌ای با Kali و تحلیل هوش مصنوعی'));
+document.getElementById('labRunQuickBtn')?.addEventListener('click', () => runLabRequest('/lab run all', { exercise: 'all' }));
 sendBtn.addEventListener('click', sendMessage);
 assessmentBtn.addEventListener('click', runAssessment);
 input.addEventListener('input', resizeInput);

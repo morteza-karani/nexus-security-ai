@@ -623,6 +623,38 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
             "total_stages": min(max(int(safe_result.get("total_stages", 0)), 0), 4),
             "interpretation": str(safe_result.get("interpretation", ""))[:500],
         }
+    elif job["tool"] == "lab_exercise":
+        raw_checks = safe_result.get("checks", [])
+        raw_artifacts = safe_result.get("artifacts", [])
+        safe_checks = [
+            {"name": str(item.get("name", ""))[:80],
+             "passed": bool(item.get("passed", False)),
+             "details": str(item.get("details", ""))[:300]}
+            for item in raw_checks[:5] if isinstance(item, dict)
+        ] if isinstance(raw_checks, list) else []
+        safe_artifacts = [
+            {"kind": str(item.get("kind", ""))[:60],
+             "path": str(item.get("path", ""))[:500],
+             "bytes": min(max(int(item.get("bytes", 0)), 0), 10_000_000)}
+            for item in raw_artifacts[:5] if isinstance(item, dict)
+        ] if isinstance(raw_artifacts, list) else []
+        raw_safety = safe_result.get("safety", {})
+        safe_result = {
+            "run_id": str(safe_result.get("run_id", ""))[:80],
+            "exercise": str(safe_result.get("exercise", ""))[:40],
+            "all_checks_passed": bool(safe_result.get("all_checks_passed", False)),
+            "checks": safe_checks,
+            "artifacts": safe_artifacts,
+            "report_path": str(safe_result.get("report_path", ""))[:500],
+            "summary": str(safe_result.get("summary", ""))[:300],
+            "safety": {
+                "local_only": bool(raw_safety.get("local_only", False)),
+                "global_keyboard_hooks": bool(raw_safety.get("global_keyboard_hooks", True)),
+                "network_access": bool(raw_safety.get("network_access", True)),
+                "executable_payload": bool(raw_safety.get("executable_payload", True)),
+                "persistence_or_stealth": bool(raw_safety.get("persistence_or_stealth", True)),
+            } if isinstance(raw_safety, dict) else {},
+        }
     elif job["tool"] == "tool_manifest_build":
         safe_result = {
             "name": str(safe_result.get("name", ""))[:80],

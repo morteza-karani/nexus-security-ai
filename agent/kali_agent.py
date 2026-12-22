@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import uuid
+from datetime import datetime, timezone
 import ipaddress
 import os
 import re
@@ -14,6 +16,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
 
 API = os.getenv("NEXUS_API_URL", "https://nexus-security-ai-cqwz.onrender.com").rstrip("/")
 TOKEN = os.getenv("NEXUS_AGENT_TOKEN", "").strip()
@@ -385,6 +388,71 @@ def build_tool_manifest(job: dict) -> dict:
         "note": "AI blueprint validated and saved. No generated code or shell was executed; a reviewed fixed adapter and tests are still required before running.",
     }
 
+
+def run_lab_exercise(exercise: str, workspace: Path | None = None) -> dict:
+    """Self-contained local-only lab runner; no external module or shell is required."""
+    if exercise not in {"input_recorder", "trojan_sim", "all"}:
+        raise ValueError("Unsupported lab exercise.")
+    root = Path(workspace) if workspace is not None else Path.home() / ".nexus" / "labs"
+    run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
+    run_dir = root / run_id
+    run_dir.mkdir(parents=True, exist_ok=False)
+    checks, artifacts = [], []
+
+    if exercise in {"input_recorder", "all"}:
+        log_path = run_dir / "input-lab.jsonl"
+        samples = [
+            "NEXUS defensive lab sample: hello",
+            "This is synthetic training data, not a password",
+        ]
+        with log_path.open("w", encoding="utf-8") as stream:
+            for value in samples:
+                event = {
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "source": "program_stdin_only",
+                    "text": value,
+                }
+                stream.write(json.dumps(event, ensure_ascii=False) + "\n")
+        rows = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
+        passed = len(rows) == 2 and all(row.get("source") == "program_stdin_only" for row in rows)
+        checks.append({"name": "terminal_input_recording", "passed": passed, "details": "Only two synthetic sample lines were recorded; no keyboard hooks were used."})
+        artifacts.append({"kind": "jsonl_input_log", "path": str(log_path), "bytes": log_path.stat().st_size})
+
+    if exercise in {"trojan_sim", "all"}:
+        marker = run_dir / "trojan-simulation" / "test.exe"
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(
+            "NEXUS DEFENSIVE LAB SIMULATION\n"
+            "This is a plain-text marker, NOT a Windows executable.\n"
+            "No payload was run and no system changes were made.\n",
+            encoding="utf-8",
+        )
+        marker_text = marker.read_text(encoding="utf-8")
+        passed = "NOT a Windows executable" in marker_text and "No payload was run" in marker_text
+        checks.append({"name": "trojan_marker_is_inert_text", "passed": passed, "details": "A plain-text marker was created and never executed."})
+        artifacts.append({"kind": "plain_text_marker", "path": str(marker), "bytes": marker.stat().st_size})
+
+    safety = {
+        "local_only": True, "global_keyboard_hooks": False, "network_access": False,
+        "executable_payload": False, "persistence_or_stealth": False,
+    }
+    report = {
+        "schema_version": 1, "run_id": run_id, "exercise": exercise,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "checks": checks, "artifacts": artifacts,
+        "all_checks_passed": all(item["passed"] for item in checks), "safety": safety,
+    }
+    report_path = run_dir / "report.json"
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return {
+        "run_id": run_id, "exercise": exercise,
+        "all_checks_passed": report["all_checks_passed"],
+        "checks": checks, "artifacts": artifacts, "report_path": str(report_path),
+        "summary": "All defensive lab checks passed." if report["all_checks_passed"] else "One or more lab checks failed.",
+        "safety": safety,
+    }
+
+
 def main() -> None:
     if not TOKEN:
         raise SystemExit("Set NEXUS_AGENT_TOKEN before starting the agent.")
@@ -401,7 +469,10 @@ def main() -> None:
             status = "completed"
             try:
                 tool = job.get("tool")
-                if tool == "tool_inventory":
+                if tool == "lab_exercise":
+                    exercise = (job.get("tool_request") or {}).get("exercise", "all")
+                    result = run_lab_exercise(exercise)
+                elif tool == "tool_inventory":
                     result = discover_tools()
                 elif tool == "package_inventory":
                     result = discover_packages()
