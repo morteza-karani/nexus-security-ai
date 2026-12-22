@@ -13,6 +13,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from nexus_discovery import run_discovery
+
 API = os.getenv("NEXUS_API_URL", "https://nexus-security-ai-cqwz.onrender.com").rstrip("/")
 TOKEN = os.getenv("NEXUS_AGENT_TOKEN", "").strip()
 ALLOWED = {x.strip().lower().rstrip(".") for x in os.getenv("NEXUS_AGENT_ALLOWED_TARGETS", "").split(",") if x.strip()}
@@ -394,6 +396,8 @@ def main() -> None:
                     result = run_passive_recon(job["target"])
                 elif tool == "live_surface_assessment":
                     result = run_live_surface_assessment(job["target"])
+                elif tool == "nexus_discovery":
+                    result = run_discovery(job["target"])
                 elif tool == "tool_manifest_build":
                     result = build_tool_manifest(job)
                 else:
