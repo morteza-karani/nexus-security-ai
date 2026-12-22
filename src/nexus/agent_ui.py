@@ -82,6 +82,39 @@ async def dispatch_agent_job(payload: AgentDispatchRequest, request: Request) ->
     return {"accepted": True, "job": job}
 
 
+class LabDispatchRequest(BaseModel):
+    exercise: Literal["input_recorder", "trojan_sim", "all"] = "all"
+
+
+@router.post("/api/agent/lab/dispatch")
+async def dispatch_lab_exercise(payload: LabDispatchRequest, request: Request) -> dict:
+    origin = request.headers.get("origin", "")
+    request_host = request.headers.get("host", "").lower()
+    parsed_origin = urlparse(origin)
+    if not origin or parsed_origin.scheme != "https" or parsed_origin.netloc.lower() != request_host:
+        raise HTTPException(status_code=403, detail="درخواست باید از رابط اصلی NEXUS ارسال شود.")
+
+    client_ip = request.client.host if request.client else "unknown"
+    now = asyncio.get_running_loop().time()
+    if now - _dispatch_last_run.get(client_ip, 0) < 15:
+        raise HTTPException(status_code=429, detail="برای جلوگیری از اجرای پشت‌سرهم، ۱۵ ثانیه صبر کن.")
+    if len(_agent_pending) >= _AGENT_MAX_QUEUE:
+        raise HTTPException(status_code=429, detail="صف Agent پر است؛ بعداً دوباره تلاش کن.")
+
+    _dispatch_last_run[client_ip] = now
+    job_id = uuid.uuid4().hex
+    job = {
+        "job_id": job_id,
+        "tool": "lab_exercise",
+        "tool_request": {"exercise": payload.exercise},
+        "authorization_method": "local_defensive_lab_no_external_target",
+        "status": "queued",
+    }
+    _agent_jobs[job_id] = job
+    _agent_pending.append(job_id)
+    return {"accepted": True, "job": job}
+
+
 @router.get("/api/agent/status/{job_id}")
 async def agent_job_status(job_id: str) -> dict:
     # The unguessable 128-bit job ID acts as a read-only status capability.
