@@ -635,3 +635,6 @@ from nexus.agent_ui import router as agent_ui_router
 app.include_router(agent_ui_router)
 from nexus.tool_builder_api import router as tool_builder_router
 app.include_router(tool_builder_router)
+
+from nexus.hackerone_api import router as hackerone_router
+app.include_router(hackerone_router)
