@@ -169,6 +169,42 @@ def run_passive_recon(target: str) -> dict:
     return {"records": records}
 
 
+
+def run_live_surface_assessment(target: str) -> dict:
+    """Run a bounded, fixed-argument TCP/TLS/web fingerprint assessment on an allowlisted host."""
+    parsed = urllib.parse.urlparse(target)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if parsed.scheme != "https" or not host or host not in ALLOWED:
+        raise ValueError("Target is not an allowed HTTPS host.")
+    if parsed.username or parsed.password or parsed.port not in (None, 443) or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+        raise ValueError("Only the HTTPS origin is permitted.")
+
+    results = []
+    commands = [
+        ("nmap_tcp_top100", "nmap", ["-sT", "-sV", "--version-light", "-Pn", "-n", "--top-ports", "100", "--open", "--max-retries", "1", "--host-timeout", "90s", "-oX", "-", host], 110),
+        ("whatweb_fingerprint", "whatweb", ["--aggression=1", "--no-errors", "--color=never", "--log-brief=-", "https://" + host], 45),
+        ("sslscan_tls", "sslscan", ["--no-colour", host + ":443"], 45),
+    ]
+    for name, binary, args, timeout in commands:
+        executable = shutil.which(binary)
+        if not executable:
+            results.append({"tool": name, "available": False, "returncode": None, "output": binary + " is not installed."})
+            continue
+        try:
+            completed = subprocess.run(
+                [executable, *args], capture_output=True, text=True,
+                timeout=timeout, check=False,
+            )
+            output = (completed.stdout or "") + (("\n" + completed.stderr) if completed.stderr else "")
+            results.append({"tool": name, "available": True, "returncode": completed.returncode, "output": output[:12000]})
+        except subprocess.TimeoutExpired as exc:
+            partial = exc.stdout or ""
+            if isinstance(partial, bytes):
+                partial = partial.decode("utf-8", errors="replace")
+            results.append({"tool": name, "available": True, "returncode": 124, "output": (str(partial) + "\nTimed out; partial output only.")[:12000]})
+    return {"target": host, "results": results, "scope": "exact allowlisted host; fixed low-rate TCP/TLS/web fingerprint checks", "note": "No exploitation, credential attempts, directory brute force, denial-of-service, or state-changing requests were run."}
+
+
 def main() -> None:
     if not TOKEN:
         raise SystemExit("Set NEXUS_AGENT_TOKEN before starting the agent.")
@@ -195,6 +231,8 @@ def main() -> None:
                     result = run_http_headers(job["target"])
                 elif tool == "passive_recon":
                     result = run_passive_recon(job["target"])
+                elif tool == "live_surface_assessment":
+                    result = run_live_surface_assessment(job["target"])
                 else:
                     raise ValueError("Unsupported tool.")
             except Exception as exc:

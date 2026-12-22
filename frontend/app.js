@@ -232,7 +232,7 @@ async function runKaliJob(tool, label) {
 
   welcome.hidden = true;
   busy = true;
-  const buttons = ['kaliInventoryBtn', 'kaliDnsBtn', 'kaliInventoryQuickBtn', 'kaliDnsQuickBtn', 'kaliPackagesQuickBtn'].map(id => document.getElementById(id)).filter(Boolean);
+  const buttons = ['kaliInventoryBtn', 'kaliDnsBtn', 'kaliInventoryQuickBtn', 'kaliDnsQuickBtn', 'kaliPackagesQuickBtn', 'kaliLiveQuickBtn'].map(id => document.getElementById(id)).filter(Boolean);
   buttons.forEach(button => { button.disabled = true; });
   addMessage(label + ' برای ' + target, 'user');
   const pending = addMessage('درخواست به Kali Agent ارسال می‌شود…', 'assistant');
@@ -249,7 +249,7 @@ async function runKaliJob(tool, label) {
     pending.bubble.textContent = 'درخواست ثبت شد؛ منتظر پاسخ Kali هستم…';
 
     let completed = false;
-    for (let attempt = 0; attempt < 30; attempt++) {
+    for (let attempt = 0; attempt < 90; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       const statusResponse = await fetch('/api/agent/status/' + encodeURIComponent(jobId));
       const statusData = await statusResponse.json();
@@ -280,6 +280,12 @@ async function runKaliJob(tool, label) {
             '\nنمونه ابزارهای پیدا‌شده: ' + preview +
             '\nروش: ' + (result.discovery_method || 'PATH lookup') +
             '\nتوجه: فقط فایل‌های اجرایی فهرست شده‌اند؛ هیچ برنامه‌ای اجرا نشده و همه ابزارها هنوز آداپتور ندارند.';
+        } else if (tool === 'live_surface_assessment') {
+          const checks = Array.isArray(result.results) ? result.results : [];
+          pending.bubble.textContent = 'گزارش ارزیابی زنده Kali برای ' + (result.target || job.target) + '\n\n' +
+            checks.map(item => 'ابزار: ' + item.tool + ' | ' + (item.available ? 'اجرا شد' : 'نصب نیست') +
+              (item.returncode === null ? '' : ' | کد خروجی: ' + item.returncode) + '\n' + (item.output || '(خروجی ندارد)')).join('\n\n') +
+            '\n\n' + (result.note || '');
         } else if (tool === 'passive_recon') {
           const records = Array.isArray(result.records) ? result.records : [];
           pending.bubble.textContent = 'نتیجه DNS غیرفعال از Kali برای ' + job.target + '\n' +
@@ -311,6 +317,7 @@ document.getElementById('kaliDnsBtn').addEventListener('click', () => runKaliJob
 document.getElementById('kaliInventoryQuickBtn').addEventListener('click', () => runKaliJob('tool_inventory', 'بررسی موجودی ابزارهای Kali'));
 document.getElementById('kaliDnsQuickBtn').addEventListener('click', () => runKaliJob('passive_recon', 'شناسایی غیرفعال DNS'));
 document.getElementById('kaliPackagesQuickBtn').addEventListener('click', () => runKaliJob('package_inventory', 'فهرست بسته‌های نصب‌شده Kali'));
+document.getElementById('kaliLiveQuickBtn').addEventListener('click', () => runKaliJob('live_surface_assessment', 'اجرای ارزیابی زنده TCP، TLS و فناوری وب با Kali'));
 sendBtn.addEventListener('click', sendMessage);
 assessmentBtn.addEventListener('click', runAssessment);
 input.addEventListener('input', resizeInput);
