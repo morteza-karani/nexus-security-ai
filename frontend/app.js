@@ -549,11 +549,17 @@ async function runKaliJob(tool, label) {
 
         } else if (tool === 'autonomous_assessment') {
           const stages = Array.isArray(result.stages) ? result.stages : [];
-          pending.bubble.textContent = 'ارزیابی خودکار چندمرحله‌ای برای ' + (result.target || target) +
+          pending.bubble.textContent = 'NEXUS-BLACK ONLINE — گزارش مأموریت' +
+            '\nشناسه مأموریت: ' + (result.mission_id || 'نامشخص') +
+            '\nهدف مجاز: ' + (result.target || target) +
+            '\nوضعیت: ' + (result.mission_status || 'نامشخص') +
+            '\nزمان اجرا: ' + (result.duration_seconds ?? 'نامشخص') + ' ثانیه' +
             '\nمراحل موفق: ' + (result.completed_stages ?? 0) + ' از ' + (result.total_stages ?? stages.length) +
             '\n\n' + stages.map(stage => 'مرحله: ' + stage.stage + ' | ' + stage.status +
+              ' | ' + (stage.duration_seconds ?? 0) + ' ثانیه' +
               (stage.error ? '\nخطا: ' + stage.error : '') +
               (stage.evidence ? '\nشواهد: ' + JSON.stringify(stage.evidence, null, 2) : '')).join('\n\n') +
+            '\n\nتصمیم عامل: ' + (result.decision_summary || 'نیازمند تحلیل') +
             '\n\n' + (result.interpretation || '');
           let webEvidence = null;
           try {
