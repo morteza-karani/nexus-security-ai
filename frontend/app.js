@@ -168,6 +168,86 @@ async function runAssessment() {
     assessmentBtn.innerHTML = '<span>▶</span> اجرای آزمون زنده';
   }
 }
+
+async function runKaliJob(tool, label) {
+  if (busy) return;
+  if (!authorizationCheck.checked) {
+    notify('ابتدا مجوز و مالکیت هدف را تأیید کن.');
+    return;
+  }
+  const target = targetInput.value.trim();
+  if (!target) {
+    notify('دامنه هدف را وارد کن.');
+    targetInput.focus();
+    return;
+  }
+
+  welcome.hidden = true;
+  busy = true;
+  const buttons = [document.getElementById('kaliInventoryBtn'), document.getElementById('kaliDnsBtn')];
+  buttons.forEach(button => { button.disabled = true; });
+  addMessage(label + ' برای ' + target, 'user');
+  const pending = addMessage('درخواست به Kali Agent ارسال می‌شود…', 'assistant');
+
+  try {
+    const response = await fetch('/api/agent/dispatch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target, tool, authorization_confirmed: true })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'ثبت درخواست ناموفق بود.');
+    const jobId = data.job.job_id;
+    pending.bubble.textContent = 'درخواست ثبت شد؛ منتظر پاسخ Kali هستم…';
+
+    let completed = false;
+    for (let attempt = 0; attempt < 30; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      const statusResponse = await fetch('/api/agent/status/' + encodeURIComponent(jobId));
+      const statusData = await statusResponse.json();
+      if (!statusResponse.ok) throw new Error(statusData.detail || 'وضعیت درخواست قابل دریافت نیست.');
+      const job = statusData.job;
+      if (job.status === 'completed') {
+        const result = job.result || {};
+        if (tool === 'tool_inventory') {
+          const inventory = Array.isArray(result.inventory) ? result.inventory : [];
+          const installed = inventory.filter(item => item.installed);
+          const ready = installed.filter(item => item.adapter !== 'inventory_only');
+          const missing = inventory.filter(item => !item.installed);
+          pending.bubble.textContent =
+            'Kali پاسخ داد. ابزارهای شناسایی‌شده: ' + (result.detected_count ?? installed.length) + '/' + inventory.length +
+            '\nآماده اجرا در آداپتورهای فعلی: ' + ready.map(item => item.name + ' (' + item.adapter + ')').join('، ') +
+            '\nفقط شناسایی‌شده و هنوز بدون آداپتور: ' + installed.filter(item => item.adapter === 'inventory_only').map(item => item.name).join('، ') +
+            '\nنصب‌نشده: ' + missing.map(item => item.name).join('، ') +
+            '\nتوجه: شناسایی ابزار به معنی اجرای آن نیست.';
+        } else if (tool === 'passive_recon') {
+          const records = Array.isArray(result.records) ? result.records : [];
+          pending.bubble.textContent = 'نتیجه DNS غیرفعال از Kali برای ' + job.target + '\n' +
+            records.map(item => item.record_type + ':\n' + item.output).join('\n\n') +
+            (result.error ? '\nخطا: ' + result.error : '');
+        } else {
+          pending.bubble.textContent = 'نتیجه هدرهای HTTP:\n' + JSON.stringify(result, null, 2);
+        }
+        completed = true;
+        notify('Kali Agent کار را با موفقیت تمام کرد.');
+        break;
+      }
+      if (job.status === 'failed') {
+        throw new Error(job.result?.error || 'اجرای ابزار در Kali ناموفق بود.');
+      }
+    }
+    if (!completed) pending.bubble.textContent = 'درخواست در صف مانده یا پاسخ Kali دیر رسیده است. شناسه کار: ' + jobId;
+  } catch (error) {
+    pending.bubble.textContent = 'خطا در ارتباط با Kali: ' + (error.message || 'خطای نامشخص');
+    notify(error.message || 'خطا در ارتباط با Kali');
+  } finally {
+    busy = false;
+    buttons.forEach(button => { button.disabled = false; });
+  }
+}
+
+document.getElementById('kaliInventoryBtn').addEventListener('click', () => runKaliJob('tool_inventory', 'بررسی موجودی ابزارهای Kali'));
+document.getElementById('kaliDnsBtn').addEventListener('click', () => runKaliJob('passive_recon', 'شناسایی غیرفعال DNS'));
 sendBtn.addEventListener('click', sendMessage);
 assessmentBtn.addEventListener('click', runAssessment);
 input.addEventListener('input', resizeInput);
