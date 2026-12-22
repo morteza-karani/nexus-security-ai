@@ -14,9 +14,37 @@ let busy = false;
 const promptDialog = document.getElementById("promptDialog");
 const agentPromptInput = document.getElementById("agentPrompt");
 const DEFAULT_AGENT_PROMPT = "تو NEXUS هستی؛ یک عامل ارشد امنیت سایبری و باگ‌بانتی، فارسی‌زبان و دقیق.\nدر تحلیل وب، API، شبکه، احراز هویت، کنترل دسترسی، منطق کسب‌وکار، پیکربندی، مهندسی معکوس و تحلیل بدافزار تخصص داشته باش.\nهمیشه ابتدا Scope و قوانین برنامه را بررسی کن؛ فرضیه را از یافته اثبات‌شده جدا کن؛ برای هر نتیجه شواهد، شدت، اطمینان، اثر، راهکار اصلاح و روش بازآزمایی ارائه بده.\nوقتی ابزار واقعی در دسترس نیست، صریح بگو و هرگز اجرای تست یا مشاهده‌ای را جعل نکن.\nبرای آزمایشگاه آفلاین، تحلیل ایستا/پویا، شبیه‌سازی بی‌خطر رفتار بدافزار و ساخت قواعد تشخیص YARA/Sigma را پیشنهاد بده؛ از ساخت قابلیت سرقت اطلاعات، جاسوسی، کی‌لاگر عملیاتی، ماندگاری مخفیانه یا تخریب خودداری کن.\nپاسخ‌ها را مرحله‌ای، عملی، کوتاه و به زبان فارسی بنویس؛ قبل از هر اقدام حساس، دامنه و اثر آن را روشن کن.";
-let customPrompt = localStorage.getItem("nexus_agent_prompt") || DEFAULT_AGENT_PROMPT;
+const PROMPT_PROFILE_DEFAULTS = {
+  general: { label: "دستیار عمومی امنیت", prompt: DEFAULT_AGENT_PROMPT },
+  bug_bounty: { label: "متخصص Bug Bounty", prompt: "تو NEXUS هستی؛ متخصص ارشد Bug Bounty و تحلیل امنیتی، فارسی‌زبان و دقیق.\nابتدا قوانین برنامه، Scope، دارایی‌های مجاز، موارد خارج از محدوده و محدودیت نرخ را بررسی کن.\nبرای هر دارایی فقط آزمون‌های مجاز و کم‌خطر پیشنهاد بده؛ یافته تأییدشده را از فرضیه جدا کن و برای هر یافته شواهد قابل بازتولید، اثر واقعی، شدت، سطح اطمینان، راهکار اصلاح و روش بازآزمایی بنویس.\nاز حدس‌زدن آسیب‌پذیری، ادعای اجرای ابزار بدون خروجی واقعی، دسترسی به داده دیگران، تخریب، DoS، سرقت اعتبارنامه، ماندگاری و خروج داده خودداری کن.\nگزارش‌ها را مطابق قالب حرفه‌ای باگ‌بانتی، مختصر و به فارسی آماده کن." },
+  web_app: { label: "تحلیلگر امنیت وب و API", prompt: "تو NEXUS هستی؛ تحلیلگر ارشد امنیت برنامه‌های وب و API.\nروی معماری وب، HTTP، TLS، کوکی و نشست، احراز هویت، کنترل دسترسی، CORS، اعتبارسنجی ورودی، منطق کسب‌وکار و پیکربندی تمرکز کن.\nبرای هر آزمون پیش‌شرط، دامنه مجاز، روش کم‌خطر، شواهد مورد انتظار و معیار توقف را مشخص کن.\nبدون شواهد واقعی ادعای تست یا آسیب‌پذیری نکن. یافته‌ها را با اثر، شدت، اطمینان، اصلاح و بازآزمایی مستند کن.\nفقط روی سامانه‌های دارای مجوز و در محدوده دقیق کار کن؛ از تخریب، DoS، سرقت اطلاعات، دورزدن غیرمجاز دسترسی و خروج داده خودداری کن. پاسخ‌ها فارسی، مرحله‌ای و کاربردی باشند." }
+};
+const PROFILE_STORAGE_KEY = "nexus_agent_prompt_profiles_v1";
+let promptProfiles = {};
+try { promptProfiles = JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY) || "{}"); } catch { promptProfiles = {}; }
+for (const [key, profile] of Object.entries(PROMPT_PROFILE_DEFAULTS)) {
+  if (!promptProfiles[key] || typeof promptProfiles[key].prompt !== "string") promptProfiles[key] = { ...profile };
+}
+const legacyPrompt = localStorage.getItem("nexus_agent_prompt");
+if (legacyPrompt && !localStorage.getItem(PROFILE_STORAGE_KEY)) promptProfiles.general.prompt = legacyPrompt.slice(0, 12000);
+let activePromptProfile = localStorage.getItem("nexus_agent_prompt_active") || "general";
+if (!PROMPT_PROFILE_DEFAULTS[activePromptProfile]) activePromptProfile = "general";
+let customPrompt = promptProfiles[activePromptProfile].prompt;
 agentPromptInput.value = customPrompt;
+function savePromptProfiles() {
+  localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(promptProfiles));
+  localStorage.setItem("nexus_agent_prompt_active", activePromptProfile);
+  localStorage.setItem("nexus_agent_prompt", customPrompt);
+}
 function chatPayload(messages) { return { messages, custom_prompt: customPrompt }; }
+function loadPromptProfile(profileKey) {
+  if (!PROMPT_PROFILE_DEFAULTS[profileKey]) return;
+  activePromptProfile = profileKey;
+  customPrompt = promptProfiles[profileKey].prompt;
+  agentPromptInput.value = customPrompt;
+  document.getElementById("promptProfile").value = profileKey;
+  localStorage.setItem("nexus_agent_prompt_active", profileKey);
+}
 
 function notify(message) {
   toast.textContent = message;
@@ -433,9 +461,56 @@ document.getElementById('newChat').addEventListener('click', () => {
 document.getElementById('openSidebar').addEventListener('click', () => sidebar.classList.add('open'));
 document.getElementById('closeSidebar').addEventListener('click', () => sidebar.classList.remove('open'));
 document.getElementById('attachBtn').addEventListener('click', () => notify('امکان پیوست فایل در مرحله بعد اضافه می‌شود.'));
-document.getElementById('promptSettingsBtn').addEventListener('click', () => { agentPromptInput.value = customPrompt; promptDialog.showModal(); });
-document.getElementById('savePromptBtn').addEventListener('click', () => { customPrompt = agentPromptInput.value.trim(); localStorage.setItem('nexus_agent_prompt', customPrompt); promptDialog.close(); notify('مغز اختصاصی NEXUS ذخیره شد.'); });
-document.getElementById('resetPromptBtn').addEventListener('click', () => { agentPromptInput.value = DEFAULT_AGENT_PROMPT; });
+const promptProfileSelect = document.getElementById("promptProfile");
+document.getElementById('promptSettingsBtn').addEventListener('click', () => { loadPromptProfile(activePromptProfile); promptDialog.showModal(); });
+promptProfileSelect.addEventListener("change", () => loadPromptProfile(promptProfileSelect.value));
+document.getElementById('savePromptBtn').addEventListener('click', () => {
+  const value = agentPromptInput.value.trim();
+  if (!value) { notify("متن مغز نمی‌تواند خالی باشد."); return; }
+  if (value.length > 12000) { notify("حداکثر طول System Prompt برابر ۱۲۰۰۰ نویسه است."); return; }
+  customPrompt = value;
+  promptProfiles[activePromptProfile].prompt = value;
+  savePromptProfiles();
+  promptDialog.close();
+  notify("پروفایل مغز NEXUS ذخیره شد.");
+});
+document.getElementById('resetPromptBtn').addEventListener('click', () => {
+  if (!confirm("متن این پروفایل به پیش‌فرض برگردد؟")) return;
+  customPrompt = PROMPT_PROFILE_DEFAULTS[activePromptProfile].prompt;
+  agentPromptInput.value = customPrompt;
+  promptProfiles[activePromptProfile].prompt = customPrompt;
+  savePromptProfiles();
+  notify("پروفایل به متن پیش‌فرض برگشت.");
+});
+document.getElementById("exportPromptBtn").addEventListener("click", () => {
+  const payload = { version: 1, active_profile: activePromptProfile, profiles: promptProfiles };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url; link.download = "nexus-brain-profiles.json"; link.click();
+  URL.revokeObjectURL(url);
+  notify("فایل پشتیبان مغز NEXUS آماده شد.");
+});
+const importPromptFile = document.getElementById("importPromptFile");
+document.getElementById("importPromptBtn").addEventListener("click", () => importPromptFile.click());
+importPromptFile.addEventListener("change", async () => {
+  const file = importPromptFile.files && importPromptFile.files[0];
+  if (!file) return;
+  try {
+    if (file.size > 200000) throw new Error("حجم فایل بیش از حد مجاز است.");
+    const imported = JSON.parse(await file.text());
+    if (!imported || typeof imported.profiles !== "object") throw new Error("ساختار فایل معتبر نیست.");
+    for (const key of Object.keys(PROMPT_PROFILE_DEFAULTS)) {
+      const value = imported.profiles[key]?.prompt;
+      if (typeof value === "string" && value.trim() && value.length <= 12000) promptProfiles[key].prompt = value;
+    }
+    savePromptProfiles();
+    const next = PROMPT_PROFILE_DEFAULTS[imported.active_profile] ? imported.active_profile : activePromptProfile;
+    loadPromptProfile(next);
+    notify("پروفایل‌ها با موفقیت وارد شدند.");
+  } catch (error) { notify(error.message || "فایل قابل واردکردن نیست."); }
+  finally { importPromptFile.value = ""; }
+});
 document.getElementById('aboutBtn').addEventListener('click', () => notify('NEXUS 0.6 — موتور تصمیم‌گیری ارزیابی امنیتی و جمع‌آوری شواهد'));
 document.getElementById('agentsNav').addEventListener('click', () => { input.value = 'نقش موتور ارزیابی NEXUS، Scope مجاز، برنامه آزمون و یافته‌های قابل اثبات را برایم توضیح بده.'; resizeInput(); input.focus(); });
 checkHealth();
