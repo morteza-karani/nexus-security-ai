@@ -226,7 +226,7 @@ function parseToolBuildRequest(message) {
 }
 
 function parseLabRequest(message) {
-  const parts = message.trim().toLowerCase().split(" ");
+  const parts = message.trim().toLowerCase().split(/\s+/);
   if (parts[0] !== "/lab" || !["run", "test"].includes(parts[1])) return null;
   const requested = parts[2] || "all";
   if (parts.length > 3 || !["all", "input-recorder", "trojan-sim"].includes(requested)) return null;
