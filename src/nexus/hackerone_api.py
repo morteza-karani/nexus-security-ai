@@ -94,9 +94,16 @@ async def assert_eligible_host(handle: str, host: str) -> dict:
         if not asset["eligible"]:
             continue
         identifier = asset["asset_identifier"]
-        if "*" in identifier or "/" in identifier or "://" in identifier:
+        if "*" in identifier:
             continue
-        if identifier == wanted:
+        parsed = urlparse(identifier if "://" in identifier else "https://" + identifier)
+        try:
+            asset_host = (parsed.hostname or "").encode("idna").decode("ascii").lower().rstrip(".")
+        except UnicodeError:
+            continue
+        if (parsed.scheme == "https" and asset_host == wanted and not parsed.username
+                and not parsed.password and parsed.port in (None, 443)
+                and parsed.path in ("", "/") and not parsed.query and not parsed.fragment):
             return asset
     raise HTTPException(
         status_code=403,
