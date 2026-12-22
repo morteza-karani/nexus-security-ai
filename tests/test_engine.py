@@ -66,3 +66,22 @@ def test_api_inventory_is_only_partially_assessed_when_docs_path_is_checked():
     api = {row["id"]: row for row in coverage["api"]}
     assert api["API9:2023"]["status"] == "partially_assessed"
     assert api["API1:2023"]["status"] == "not_assessed"
+
+
+def test_chat_provider_configuration_uses_only_complete_providers(monkeypatch):
+    from nexus.api import _chat_providers
+
+    monkeypatch.setenv("NEXUS_API_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("NEXUS_API_KEY", "primary-secret")
+    monkeypatch.setenv("NEXUS_MODEL", "openrouter/free")
+    monkeypatch.setenv("NEXUS_FALLBACK_API_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")
+    monkeypatch.setenv("NEXUS_FALLBACK_API_KEY", "gemini-secret")
+    monkeypatch.setenv("NEXUS_FALLBACK_MODEL", "gemini-3.8-flash")
+
+    providers = _chat_providers()
+    assert [item["name"] for item in providers] == ["OpenRouter", "Gemini"]
+    assert providers[1]["model"] == "gemini-3.8-flash"
+
+    monkeypatch.delenv("NEXUS_FALLBACK_API_KEY")
+    providers = _chat_providers()
+    assert [item["name"] for item in providers] == ["OpenRouter"]
