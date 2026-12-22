@@ -52,7 +52,8 @@ def test_nexus_black_mission_continues_and_marks_partial_failure(monkeypatch):
     assert report["total_stages"] == 3
     assert report["stages"][1]["status"] == "failed"
     assert "synthetic test failure" in report["stages"][1]["error"]
-    assert report["stages"][2]["status"] == "completed"
+    assert report["stages"][2]["status"] == "failed"
+    assert report["stages"][3]["status"] == "completed"
 
 
 
