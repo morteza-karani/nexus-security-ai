@@ -19,14 +19,25 @@ MAX_RESPONSE_HEADERS = 40
 
 # Presence-only catalog. Discovery never launches these programs.
 TOOL_CATALOG = {
-    "recon": ["amass", "subfinder", "assetfinder", "dnsx", "httpx", "whois", "dig", "host", "nslookup"],
-    "web": ["curl", "wget", "whatweb", "nikto", "nuclei", "ffuf", "gobuster", "feroxbuster", "dirsearch", "wpscan", "sqlmap", "zaproxy", "burpsuite"],
-    "network": ["nmap", "masscan", "rustscan", "nc", "netcat", "socat", "tcpdump", "tshark", "wireshark"],
-    "tls": ["openssl", "testssl.sh", "sslscan"],
-    "forensics": ["file", "strings", "exiftool", "binwalk", "yara", "volatility3"],
-    "password_audit": ["john", "hashcat", "hydra"],
-    "frameworks": ["msfconsole", "msfvenom"],
+    "recon": ["amass", "subfinder", "assetfinder", "dnsx", "httpx", "naabu", "gau", "waybackurls", " katana", "whois", "dig", "host", "dnsrecon", "theHarvester"],
+    "web": ["whatweb", "nuclei", "nikto", "sqlmap", "wpscan", "ffuf", "gobuster", "feroxbuster", "dirsearch", "katana", "dalfox", "arjun", "httpx", "zaproxy", "burpsuite"],
+    "network": ["nmap", "masscan", "rustscan", "netcat", "socat", "tcpdump", "tshark", "wireshark", " ettercap"],
+    "tls": ["sslscan", "testssl.sh", "sslyze", "openssl"],
+    "frameworks": ["msfconsole", "msfvenom", "searchsploit", "beef-xss"],
+    "password_audit": ["john", "hashcat", "hydra", "medusa", "enum4linux-ng", "smbclient"],
+    "forensics": ["autopsy", "volatility3", "binwalk", "foremost", "exiftool", "yara"],
+    "mobile": ["jadx", "frida", "objection", "adb", "apktool"],
+    "analysis": ["ghidra", "gdb", "radare2", "rizin", "checksec", "strings", "readelf", "objdump"],
 }
+# Readiness is explicit: only tools mapped to a fixed adapter are runnable by NEXUS.
+TOOL_ADAPTERS = {
+    "dig": "passive_recon",
+    "curl": "http_headers",
+    "nmap": "live_surface_assessment",
+    "whatweb": "live_surface_assessment",
+    "sslscan": "live_surface_assessment",
+}
+
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -95,11 +106,24 @@ def discover_tools() -> dict:
             continue
     inventory = []
     for name in sorted(found, key=str.casefold)[:2500]:
-        adapter = 'passive_dns' if name == 'dig' else 'http_headers' if name == 'curl' else 'inventory_only'
+        adapter = TOOL_ADAPTERS.get(name, 'inventory_only')
         inventory.append({'name': name, 'category': _tool_category(name), 'installed': True, 'adapter': adapter, 'path': found[name][:500]})
-    return {'inventory': inventory, 'detected_count': len(found), 'reported_count': len(inventory),
+    curated = []
+    for category, names in TOOL_CATALOG.items():
+        for name in names:
+            curated.append({
+                'name': name.strip(),
+                'category': category,
+                'installed': name.strip() in found,
+                'adapter': TOOL_ADAPTERS.get(name.strip(), 'inventory_only'),
+            })
+    runnable_count = sum(1 for item in curated if item['installed'] and item['adapter'] != 'inventory_only')
+    return {'inventory': inventory, 'security_tools': curated,
+            'security_tool_count': len(curated), 'security_tools_installed': sum(1 for item in curated if item['installed']),
+            'security_tools_with_adapters': runnable_count,
+            'detected_count': len(found), 'reported_count': len(inventory),
             'truncated': len(found) > len(inventory), 'scanned_path_directories': len(scanned_dirs),
-            'discovery_method': 'PATH executable enumeration; no programs executed'}
+            'discovery_method': 'PATH executable enumeration plus curated security-tool catalog; no programs executed'}
 
 def discover_packages() -> dict:
     """Read installed Debian package metadata without changing the system."""
