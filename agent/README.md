@@ -70,3 +70,13 @@ curl -sS -X POST "$NEXUS_API_URL/api/agent/jobs" \
   -H "Content-Type: application/json" \
   -d '{"target":"app.heavendesigns.in","tool":"passive_recon","authorization_confirmed":true}'
 ```
+
+
+## Adapter readiness
+
+The inventory response includes an `adapter` field for each discovered executable:
+- `passive_dns`: the fixed DNS metadata adapter is available through the `passive_recon` job (requires `dig`).
+- `http_headers`: the bridge's fixed HTTPS header operation is available (does not launch the local curl binary).
+- `inventory_only`: the executable is detected, but no execution adapter is currently implemented.
+
+This distinction is intentional: detection does not mean that NEXUS can safely invoke every installed binary. New adapters are added as fixed, typed operations with bounded output and exact scope checks, not as arbitrary shell execution.
