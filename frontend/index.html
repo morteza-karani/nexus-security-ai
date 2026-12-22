@@ -70,7 +70,7 @@
           <p class="welcome-copy">NEXUS می‌تواند آزمون‌های واقعی و محدود را روی هدف‌های مجاز اجرا کند، شواهد را جمع‌آوری کند و نتیجه را تحلیل کند.</p>
           <section class="assessment-card" aria-labelledby="assessmentTitle">
             <div class="assessment-heading"><span class="assessment-icon">⌁</span><div><b id="assessmentTitle">ارزیابی زنده وب</b><small>نسخه ۰.۷ · هدف پویا در هر درخواست</small></div><span class="live-pill">LIVE</span></div>
-            <label for="targetInput">دامنه هدف</label>
+            <div class="hackerone-scope-controls"><label for="hackeroneProgram">برنامه HackerOne</label><select id="hackeroneProgram"><option value="">بارگذاری برنامه‌ها از HackerOne…</option></select><label for="hackeroneAsset">دارایی‌های داخل Scope</label><select id="hackeroneAsset" disabled><option value="">ابتدا یک برنامه انتخاب کن</option></select><button id="loadHackerOneBtn" class="assessment-btn" type="button">↻ دریافت برنامه‌ها و Scope</button><p class="assessment-note" id="hackeroneScopeStatus">برای اتصال، API token در تنظیمات محرمانه سرور لازم است.</p></div>\n            <label for="targetInput">دامنه هدف</label>
             <input id="targetInput" type="url" value="" placeholder="https://your-authorized-domain.example" autocomplete="url">
             <label class="authorization-check"><input id="authorizationCheck" type="checkbox"><span>مالک این سامانه هستم یا مجوز کتبی و محدوده مشخص برای آزمون آن دارم.</span></label>
             <button id="assessmentBtn" class="assessment-btn"><span>▶</span> اجرای آزمون زنده</button>
