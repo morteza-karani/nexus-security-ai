@@ -85,7 +85,7 @@ def test_kali_agent_tool_inventory_is_authenticated_and_bounded(monkeypatch):
     saved = client.get(f"/api/agent/jobs/{job_id}", headers=headers).json()["job"]
     assert saved["result"]["detected_count"] == 1
     assert saved["result"]["inventory"][0] == {
-        "name": "nmap", "category": "network", "installed": True
+        "name": "nmap", "category": "network", "installed": True, "adapter": "inventory_only"
     }
     assert "path" not in saved["result"]["inventory"][0]
     assert client.get("/api/agent/poll").status_code == 401
