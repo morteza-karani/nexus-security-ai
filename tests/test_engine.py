@@ -1,4 +1,4 @@
-from nexus.engine import assessment_plan, authorize_exact_host, score_findings
+from nexus.engine import assessment_plan, authorize_exact_host, build_owasp_coverage, score_findings
 
 
 def test_scope_is_exact_host_only():
@@ -24,3 +24,33 @@ def test_risk_summary_does_not_call_findings_confirmed_without_evidence():
     assert summary["confirmed_count"] == 0
     assert summary["needs_manual_validation_count"] == 1
     assert summary["risk_indicator"] == "low"
+
+
+
+def test_owasp_matrix_never_marks_unchecked_categories_as_passed():
+    coverage = build_owasp_coverage([], [])
+    assert coverage["summary"]["categories_total"] == 20
+    assert coverage["summary"]["not_assessed"] == 20
+    assert coverage["summary"]["partially_assessed"] == 0
+    assert all(
+        row["status"] == "not_assessed"
+        for row in coverage["web_application"] + coverage["api"]
+    )
+
+
+def test_owasp_matrix_only_marks_domains_supported_by_observations():
+    observations = [
+        {"path": "/", "method": "GET", "status_code": 200},
+        {"path": "/login", "method": "GET", "status_code": 200},
+        {"path": "/", "method": "OPTIONS", "status_code": 204},
+    ]
+    coverage = build_owasp_coverage(observations, [])
+    web = {row["id"]: row for row in coverage["web_application"]}
+    api = {row["id"]: row for row in coverage["api"]}
+    assert web["A02:2025"]["status"] == "partially_assessed"
+    assert web["A04:2025"]["status"] == "partially_assessed"
+    assert web["A07:2025"]["status"] == "partially_assessed"
+    assert web["A05:2025"]["status"] == "not_assessed"
+    assert api["API8:2023"]["status"] == "partially_assessed"
+    assert api["API2:2023"]["status"] == "partially_assessed"
+    assert api["API1:2023"]["status"] == "not_assessed"
