@@ -89,7 +89,7 @@ def parse_blueprint_response(content: str) -> dict[str, Any]:
         raise ValueError("Model blueprint response is missing or too large.")
     text = content.strip()
     if text.startswith("```"):
-        text = re.sub(r"^\`\`\`(?:json)?\\s*|\\s*\`\`\`$", "", text, flags=re.I)
+        text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
     try:
         raw = json.loads(text)
     except json.JSONDecodeError as exc:
