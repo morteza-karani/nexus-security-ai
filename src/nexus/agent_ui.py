@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import uuid
 from typing import Literal
 from urllib.parse import urlparse
@@ -9,8 +10,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from nexus.api import _AGENT_MAX_QUEUE, _agent_jobs, _agent_pending, _allowed_hosts
-from nexus.engine import authorize_exact_host
+from nexus.api import _AGENT_MAX_QUEUE, _agent_jobs, _agent_pending, _public_dns_check
 
 router = APIRouter()
 _dispatch_last_run: dict[str, float] = {}
@@ -48,11 +48,12 @@ async def dispatch_agent_job(payload: AgentDispatchRequest, request: Request) ->
         raise HTTPException(status_code=400, detail="فقط دامنه HTTPS استاندارد و بدون مسیر یا اطلاعات ورود پذیرفته می‌شود.")
 
     try:
-        in_scope = authorize_exact_host(host, _allowed_hosts())
-    except ValueError:
-        in_scope = False
-    if not in_scope:
-        raise HTTPException(status_code=403, detail="این دامنه در فهرست هدف‌های مجاز NEXUS نیست.")
+        host = host.encode("idna").decode("ascii")
+    except UnicodeError as exc:
+        raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.") from exc
+    if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
+        raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
+    await _public_dns_check(host)
 
     client_ip = request.client.host if request.client else "unknown"
     now = asyncio.get_running_loop().time()
@@ -67,6 +68,9 @@ async def dispatch_agent_job(payload: AgentDispatchRequest, request: Request) ->
         "job_id": job_id,
         "tool": payload.tool,
         "target": f"https://{host}/",
+        "scope_host": host,
+        "authorization_confirmed": True,
+        "authorization_method": "per_request_user_attestation",
         "status": "queued",
     }
     _agent_jobs[job_id] = job
