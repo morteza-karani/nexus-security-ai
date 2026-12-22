@@ -18,7 +18,7 @@ def test_nexus_black_mission_report_contains_plan_and_timing(monkeypatch):
     assert report["agent"] == "NEXUS-BLACK"
     assert report["mission_status"] == "completed"
     assert report["target"] == "authorized.example"
-    assert report["completed_stages"] == report["total_stages"] == 5
+    assert report["completed_stages"] == report["total_stages"] == 6
     assert len(report["mission_id"]) >= 20
     assert report["duration_seconds"] >= 0
     assert [stage["stage"] for stage in report["stages"]] == [
@@ -26,6 +26,7 @@ def test_nexus_black_mission_report_contains_plan_and_timing(monkeypatch):
         "http_headers",
         "http_security_posture",
         "live_surface",
+        "active_validation",
         "surface_triage",
     ]
     assert all(stage["status"] == "completed" for stage in report["stages"])
@@ -50,12 +51,13 @@ def test_nexus_black_mission_continues_and_marks_partial_failure(monkeypatch):
 
     assert report["mission_status"] == "partial"
     assert report["completed_stages"] == 3
-    assert report["total_stages"] == 5
+    assert report["total_stages"] == 6
     assert report["stages"][1]["status"] == "failed"
     assert "synthetic test failure" in report["stages"][1]["error"]
     assert report["stages"][2]["status"] == "skipped"
     assert report["stages"][3]["status"] == "completed"
     assert report["stages"][4]["status"] == "completed"
+    assert report["stages"][5]["status"] == "completed"
 
 
 
@@ -98,7 +100,9 @@ def test_planner_stops_active_surface_checks_after_rate_limit(monkeypatch):
     )
 
     assert report["mission_status"] == "partial"
-    assert report["stages"][-2]["stage"] == "live_surface"
+    assert report["stages"][-3]["stage"] == "live_surface"
+    assert report["stages"][-3]["status"] == "skipped"
+    assert report["stages"][-2]["stage"] == "active_validation"
     assert report["stages"][-2]["status"] == "skipped"
     assert report["stages"][-1]["stage"] == "surface_triage"
     assert report["stages"][-1]["status"] == "skipped"
@@ -121,3 +125,50 @@ def test_surface_triage_extracts_candidates_without_claiming_confirmed_vulnerabi
     assert any("TLS 1.0" in item["title"] for item in report["security_findings"])
     assert any("RC4" in item["title"] for item in report["security_findings"])
     assert all(item["validation_required"] for item in report["security_findings"])
+
+def test_active_validation_detects_reflected_origin_with_credentials(monkeypatch):
+    class FakeResponse:
+        code = 200
+        headers = {
+            'Access-Control-Allow-Origin': 'https://nexus-validation.invalid',
+            'Access-Control-Allow-Credentials': 'true',
+        }
+        def close(self):
+            pass
+
+    class FakeOpener:
+        def __init__(self):
+            self.calls = []
+        def open(self, request, timeout):
+            self.calls.append(request.get_method())
+            return FakeResponse()
+
+    fake = FakeOpener()
+    monkeypatch.setattr(kali_agent, 'validate_scoped_target', lambda *args: (None, 'authorized.example'))
+    monkeypatch.setattr(kali_agent, 'OPENER', fake)
+    report = kali_agent.run_active_validation('https://authorized.example/', 'authorized.example', True)
+    assert fake.calls == ['HEAD', 'OPTIONS']
+    assert report['network_requests_made'] == 2
+    assert any(item['type'] == 'cors_candidate' for item in report['security_findings'])
+
+def test_active_validation_stops_after_rate_limit(monkeypatch):
+    class FakeResponse:
+        code = 429
+        headers = {}
+        def close(self):
+            pass
+
+    class FakeOpener:
+        def __init__(self):
+            self.calls = 0
+        def open(self, request, timeout):
+            self.calls += 1
+            return FakeResponse()
+
+    fake = FakeOpener()
+    monkeypatch.setattr(kali_agent, 'validate_scoped_target', lambda *args: (None, 'authorized.example'))
+    monkeypatch.setattr(kali_agent, 'OPENER', fake)
+    report = kali_agent.run_active_validation('https://authorized.example/', 'authorized.example', True)
+    assert report['stop_active_checks'] is True
+    assert report['network_requests_made'] == 1
+    assert fake.calls == 1
