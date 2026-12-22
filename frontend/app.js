@@ -198,6 +198,6 @@ document.getElementById('attachBtn').addEventListener('click', () => notify('ا�
 document.getElementById('promptSettingsBtn').addEventListener('click', () => { agentPromptInput.value = customPrompt; promptDialog.showModal(); });
 document.getElementById('savePromptBtn').addEventListener('click', () => { customPrompt = agentPromptInput.value.trim(); localStorage.setItem('nexus_agent_prompt', customPrompt); promptDialog.close(); notify('مغز اختصاصی NEXUS ذخیره شد.'); });
 document.getElementById('resetPromptBtn').addEventListener('click', () => { agentPromptInput.value = DEFAULT_AGENT_PROMPT; });
-document.getElementById('aboutBtn').addEventListener('click', () => notify('NEXUS 0.5 — موتور تصمیم‌گیری ارزیابی امنیتی و جمع‌آوری شواهد'));
+document.getElementById('aboutBtn').addEventListener('click', () => notify('NEXUS 0.6 — موتور تصمیم‌گیری ارزیابی امنیتی و جمع‌آوری شواهد'));
 document.getElementById('agentsNav').addEventListener('click', () => { input.value = 'نقش موتور ارزیابی NEXUS، Scope مجاز، برنامه آزمون و یافته‌های قابل اثبات را برایم توضیح بده.'; resizeInput(); input.focus(); });
 checkHealth();
