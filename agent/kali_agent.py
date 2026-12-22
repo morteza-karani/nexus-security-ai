@@ -294,6 +294,32 @@ def run_live_surface_assessment(target: str, scope_host: str, authorization_conf
 
 
 
+
+def run_autonomous_assessment(target: str, scope_host: str, authorization_confirmed: bool) -> dict:
+    """Orchestrate the fixed, low-impact live checks and return bounded evidence."""
+    validate_scoped_target(target, scope_host, authorization_confirmed)
+    stages = []
+    for name, runner in (
+        ("dns_recon", run_passive_recon),
+        ("http_headers", run_http_headers),
+        ("live_surface", run_live_surface_assessment),
+    ):
+        try:
+            evidence = runner(target, scope_host, authorization_confirmed)
+            stages.append({"stage": name, "status": "completed", "evidence": evidence})
+        except Exception as exc:
+            stages.append({"stage": name, "status": "failed", "error": str(exc)[:500]})
+    completed = sum(1 for stage in stages if stage["status"] == "completed")
+    return {
+        "target": scope_host,
+        "workflow": "NEXUS autonomous bounded assessment v1",
+        "stages": stages,
+        "completed_stages": completed,
+        "total_stages": len(stages),
+        "interpretation": "Automated live reconnaissance and configuration assessment only. No exploit execution, credential attacks, data extraction, state changes, or out-of-scope discovery.",
+    }
+
+
 def build_tool_manifest(job: dict) -> dict:
     """Validate and persist an AI-designed declarative tool blueprint; never run model code."""
     request = job.get("tool_request") or {}
@@ -379,7 +405,7 @@ def main() -> None:
                     result = discover_tools()
                 elif tool == "package_inventory":
                     result = discover_packages()
-                elif tool in {"http_headers", "passive_recon", "live_surface_assessment", "tool_manifest_build"}:
+                elif tool in {"http_headers", "passive_recon", "live_surface_assessment", "autonomous_assessment", "tool_manifest_build"}:
                     target = job.get("target", "")
                     scope_host = job.get("scope_host", "")
                     confirmed = job.get("authorization_confirmed") is True
@@ -390,6 +416,8 @@ def main() -> None:
                         result = run_passive_recon(target, scope_host, confirmed)
                     elif tool == "live_surface_assessment":
                         result = run_live_surface_assessment(target, scope_host, confirmed)
+                    elif tool == "autonomous_assessment":
+                        result = run_autonomous_assessment(target, scope_host, confirmed)
                     else:
                         result = build_tool_manifest(job)
                 else:
