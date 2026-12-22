@@ -77,8 +77,8 @@ This milestone stores validated blueprints, **not executable generated code**. A
 
 NEXUS can read the programs and structured assets visible to a dedicated HackerOne API account. Configure these secrets on the server (for example, Render Environment):
 
-- `HACKERONE_USERNAME`: HackerOne API account username.
-- `HACKERONE_API_TOKEN`: a dedicated API token with the minimum read permissions needed for programs and structured scopes.
+- `HACKERONE_API_USERNAME`: the API token identifier (HTTP Basic username).
+- `HACKERONE_API_TOKEN`: the API token value (HTTP Basic password), with minimum read permissions for programs and structured scopes.
 
 Read-only endpoints:
 
