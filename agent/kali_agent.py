@@ -298,6 +298,84 @@ def run_live_surface_assessment(target: str, scope_host: str, authorization_conf
 
 
 
+
+def run_active_validation(target: str, scope_host: str, authorization_confirmed: bool) -> dict:
+    """Perform low-impact CORS validation using only HEAD and OPTIONS on the exact authorized origin."""
+    _, host = validate_scoped_target(target, scope_host, authorization_confirmed)
+    origin = "https://nexus-validation.invalid"
+    observations = []
+    findings = []
+    requests = [
+        ("HEAD", "https://" + host + "/", {"Origin": origin}),
+        ("OPTIONS", "https://" + host + "/", {
+            "Origin": origin,
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "content-type",
+        }),
+    ]
+    for method, url, headers in requests:
+        request = urllib.request.Request(url, method=method, headers={
+            **headers, "User-Agent": "NEXUS-Active-Validation/1.0",
+        })
+        try:
+            response = OPENER.open(request, timeout=7)
+        except urllib.error.HTTPError as exc:
+            response = exc
+        except (urllib.error.URLError, TimeoutError) as exc:
+            observations.append({"method": method, "status_code": None, "error": str(exc)[:160]})
+            continue
+        try:
+            status = int(response.code)
+            allow_origin = str(response.headers.get("Access-Control-Allow-Origin", "")).strip()
+            allow_credentials = str(response.headers.get("Access-Control-Allow-Credentials", "")).strip().lower() == "true"
+            allow_methods = str(response.headers.get("Access-Control-Allow-Methods", ""))[:200]
+            allow_headers = str(response.headers.get("Access-Control-Allow-Headers", ""))[:200]
+            observations.append({
+                "method": method, "status_code": status,
+                "allow_origin": allow_origin[:200],
+                "allow_credentials": allow_credentials,
+                "allow_methods": allow_methods,
+                "allow_headers": allow_headers,
+            })
+            if status in (429, 503):
+                return {
+                    "classification": "rate_limited",
+                    "observations": observations,
+                    "security_findings": findings,
+                    "network_requests_made": len(observations),
+                    "stop_active_checks": True,
+                    "note": f"Target returned HTTP {status}; remaining active validation was stopped.",
+                }
+            if allow_origin == origin and allow_credentials:
+                findings.append({
+                    "type": "cors_candidate",
+                    "title": "Untrusted Origin reflected with credentialed CORS",
+                    "severity": "medium", "confidence": "high",
+                    "evidence": f"{method} returned Access-Control-Allow-Origin matching the synthetic untrusted origin and Access-Control-Allow-Credentials: true.",
+                    "interpretation": "This is a strong CORS misconfiguration candidate, not proof of sensitive data exposure. Confirm with an explicitly authorized test account and a sensitive read-only endpoint.",
+                    "validation_required": True,
+                })
+            elif allow_origin == "*":
+                findings.append({
+                    "type": "cors_public_origin",
+                    "title": "Wildcard CORS origin observed",
+                    "severity": "info", "confidence": "high",
+                    "evidence": f"{method} returned Access-Control-Allow-Origin: *.",
+                    "interpretation": "Wildcard CORS may be intentional for public resources and cannot be combined with credentialed browser access. Review endpoint sensitivity.",
+                    "validation_required": True,
+                })
+        finally:
+            response.close()
+    return {
+        "classification": "active_cors_configuration_validation",
+        "observations": observations,
+        "security_findings": findings,
+        "network_requests_made": len(observations),
+        "stop_active_checks": False,
+        "note": "Only one HEAD and one OPTIONS request were attempted against the exact authorized HTTPS origin. No response bodies, credentials, state changes, or redirects were used.",
+    }
+
+
 def analyze_http_security_posture(header_evidence: dict) -> dict:
     """Derive conservative hardening observations from already-captured response headers."""
     if not isinstance(header_evidence, dict):
@@ -433,6 +511,15 @@ def select_next_assessment_stage(stages: list[dict], pending: list[dict]) -> tup
         if status_code in (429, 503):
             pending.pop(0)
             return {"stage": "live_surface", "purpose": "Run bounded TCP/TLS/web fingerprint checks."}, f"Skipped active surface checks because the target returned HTTP {status_code}; respecting rate/service protection."
+    if pending[0]["stage"] == "active_validation":
+        surface = completed_by_name.get("live_surface")
+        if not surface or surface.get("status") != "completed":
+            pending.pop(0)
+            return {"stage": "active_validation", "purpose": "Run low-impact active CORS validation."}, "Skipped active validation because live surface assessment did not complete."
+        headers_evidence = (headers or {}).get("evidence") or {}
+        if headers_evidence.get("status_code") in (429, 503):
+            pending.pop(0)
+            return {"stage": "active_validation", "purpose": "Run low-impact active CORS validation."}, "Skipped active validation because the target rate-limited or signaled service protection."
     if pending[0]["stage"] == "surface_triage":
         surface = completed_by_name.get("live_surface")
         if not surface or surface.get("status") != "completed":
@@ -452,6 +539,7 @@ def run_autonomous_assessment(target: str, scope_host: str, authorization_confir
         {"stage": "http_headers", "purpose": "Inspect HTTP response headers without submitting data."},
         {"stage": "http_security_posture", "purpose": "Derive evidence-backed HTTP hardening observations from captured headers; no extra requests."},
         {"stage": "live_surface", "purpose": "Run bounded TCP/TLS/web fingerprint checks and HEAD-only exposure metadata checks."},
+        {"stage": "active_validation", "purpose": "Validate CORS response configuration using one HEAD and one OPTIONS request on the exact authorized origin."},
         {"stage": "surface_triage", "purpose": "Extract vulnerability candidates from existing tool output without additional network activity."},
     ]
     runners = {
@@ -474,7 +562,7 @@ def run_autonomous_assessment(target: str, scope_host: str, authorization_confir
             })
             decisions.append({"after_stage": "http_headers", "decision": "skip_http_security_posture", "reason": decision})
             continue
-        if name in {"live_surface", "surface_triage"} and decision.startswith("Skipped"):
+        if name in {"live_surface", "active_validation", "surface_triage"} and decision.startswith("Skipped"):
             stages.append({
                 "stage": name, "purpose": item["purpose"], "status": "skipped",
                 "duration_seconds": 0, "error": decision,
@@ -486,6 +574,10 @@ def run_autonomous_assessment(target: str, scope_host: str, authorization_confir
             if name == "http_security_posture":
                 previous = next((stage for stage in stages if stage["stage"] == "http_headers"), None)
                 evidence = analyze_http_security_posture(previous["evidence"])
+            elif name == "active_validation":
+                evidence = run_active_validation(target, scope_host, authorization_confirmed)
+                if evidence.get("stop_active_checks"):
+                    decisions.append({"after_stage": name, "decision": "stop_active_checks", "reason": evidence.get("note", "Target requested reduced activity.")})
             elif name == "surface_triage":
                 previous = next((stage for stage in stages if stage["stage"] == "live_surface"), None)
                 evidence = analyze_live_surface_evidence(previous["evidence"])
@@ -524,7 +616,7 @@ def run_autonomous_assessment(target: str, scope_host: str, authorization_confir
         "started_at": started_at.isoformat(),
         "finished_at": finished_at.isoformat(),
         "duration_seconds": round(time.monotonic() - started_clock, 3),
-        "workflow": "NEXUS-BLACK adaptive evidence-driven assessment v3",
+        "workflow": "NEXUS-BLACK adaptive active-validation assessment v4",
         "plan": plan,
         "stages": stages,
         "completed_stages": completed,

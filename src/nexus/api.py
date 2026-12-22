@@ -712,11 +712,11 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
             "plan": [
                 {"stage": str(item.get("stage", ""))[:60],
                  "purpose": str(item.get("purpose", ""))[:240]}
-                for item in safe_plan[:5] if isinstance(item, dict)
+                for item in safe_plan[:6] if isinstance(item, dict)
             ] if isinstance(safe_plan, list) else [],
             "stages": safe_stages,
-            "completed_stages": min(max(int(safe_result.get("completed_stages", 0)), 0), 5),
-            "total_stages": min(max(int(safe_result.get("total_stages", 0)), 0), 5),
+            "completed_stages": min(max(int(safe_result.get("completed_stages", 0)), 0), 6),
+            "total_stages": min(max(int(safe_result.get("total_stages", 0)), 0), 6),
             "decision_summary": str(safe_result.get("decision_summary", ""))[:500],
             "next_step_decisions": [
                 {"after_stage": str(item.get("after_stage", ""))[:60],
