@@ -92,3 +92,25 @@ Current fixed adapter mappings are deliberately explicit:
 - `nmap`, `whatweb`, `sslscan` → `live_surface_assessment`
 
 Tools such as Metasploit, Nuclei, SQLmap, Burp Suite, Ghidra, Frida, and Hashcat may appear in the curated catalog when installed, but are marked `inventory_only` until a dedicated, reviewed adapter is implemented. Listing a tool is not a claim that it can already be run. No arbitrary shell or model-generated command execution is provided.
+
+
+## Build a tool from the NEXUS chat
+
+After updating and restarting the Kali Agent, type a request such as:
+
+```text
+ابزار nmap بساز
+ابزار msfconsole بساز
+ابزار nuclei بساز
+```
+
+NEXUS recognizes the request, checks the exact authorized scope, and sends a build job to the connected Kali Agent. Kali checks whether the executable is present and writes two files under:
+
+```text
+~/.nexus/tool_manifests/
+```
+
+- `<tool>.json`: validated manifest, category, input/output contract, timeout and readiness.
+- `<tool>_adapter.py`: a deliberately disabled Python adapter scaffold.
+
+The executable is never launched during this build step. The scaffold raises `NotImplementedError` until a reviewed, fixed-argument implementation is added and tested. A generated manifest is not a claim that the tool is ready to run. Existing fixed adapters continue to work independently.

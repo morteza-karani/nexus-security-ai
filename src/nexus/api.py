@@ -500,6 +500,19 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
             "scope": str(safe_result.get("scope", ""))[:300],
             "note": str(safe_result.get("note", ""))[:500],
         }
+    elif job["tool"] == "tool_manifest_build":
+        safe_result = {
+            "name": str(safe_result.get("name", ""))[:80],
+            "executable": str(safe_result.get("executable", ""))[:128],
+            "category": str(safe_result.get("category", "other"))[:40],
+            "installed": bool(safe_result.get("installed", False)),
+            "executable_path": str(safe_result.get("executable_path", ""))[:500] or None,
+            "manifest_path": str(safe_result.get("manifest_path", ""))[:1000],
+            "adapter_scaffold_path": str(safe_result.get("adapter_scaffold_path", ""))[:1000],
+            "readiness": str(safe_result.get("readiness", "requested"))[:40],
+            "execution_enabled": False,
+            "note": str(safe_result.get("note", ""))[:500],
+        }
     elif job["tool"] == "passive_recon":
         records = safe_result.get("records", [])
         safe_records = []
@@ -543,3 +556,5 @@ async def javascript():
 # Register same-origin UI routes after the core agent queue is initialized.
 from nexus.agent_ui import router as agent_ui_router
 app.include_router(agent_ui_router)
+from nexus.tool_builder_api import router as tool_builder_router
+app.include_router(tool_builder_router)
