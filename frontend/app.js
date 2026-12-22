@@ -28,6 +28,7 @@ function resizeInput() {
   input.style.height = 'auto';
   input.style.height = Math.min(input.scrollHeight, 150) + 'px';
 }
+let messageSequence = 0;
 function addMessage(text, role, extraClass = '') {
   const item = document.createElement('div');
   item.className = 'message ' + role + (extraClass ? ' ' + extraClass : '');
@@ -38,6 +39,53 @@ function addMessage(text, role, extraClass = '') {
   bubble.className = 'bubble';
   bubble.textContent = text;
   item.append(avatar, bubble);
+  const actions = document.createElement('div');
+  actions.className = 'message-actions';
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'message-action copy-action';
+  copyBtn.textContent = '⧉ کپی';
+  copyBtn.title = 'کپی متن کامل پیام';
+  copyBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(bubble.textContent || '');
+      notify('متن پیام کپی شد.');
+    } catch {
+      const fallback = document.createElement('textarea');
+      fallback.value = bubble.textContent || '';
+      document.body.appendChild(fallback);
+      fallback.select();
+      const copied = document.execCommand('copy');
+      fallback.remove();
+      notify(copied ? 'متن پیام کپی شد.' : 'کپی خودکار ممکن نشد.');
+    }
+  });
+  actions.appendChild(copyBtn);
+  if (role === 'assistant') {
+    const feedbackId = 'm' + (++messageSequence);
+    [['👍', 'like'], ['👎', 'dislike']].forEach(([label, value]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'message-action feedback-action';
+      button.textContent = label;
+      button.title = value === 'like' ? 'این پاسخ مفید بود' : 'این پاسخ مفید نبود';
+      button.setAttribute('aria-pressed', 'false');
+      button.addEventListener('click', () => {
+        const key = 'nexus_feedback_' + feedbackId;
+        const next = localStorage.getItem(key) === value ? '' : value;
+        if (next) localStorage.setItem(key, next);
+        else localStorage.removeItem(key);
+        actions.querySelectorAll('.feedback-action').forEach(control => {
+          const active = control === button && next === value;
+          control.classList.toggle('selected', active);
+          control.setAttribute('aria-pressed', String(active));
+        });
+        notify(next === 'like' ? 'بازخورد مثبت ثبت شد.' : next === 'dislike' ? 'بازخورد منفی ثبت شد.' : 'بازخورد پاک شد.');
+      });
+      actions.appendChild(button);
+    });
+  }
+  item.appendChild(actions);
   messages.appendChild(item);
   const area = document.getElementById('chatArea');
   area.scrollTop = area.scrollHeight;
