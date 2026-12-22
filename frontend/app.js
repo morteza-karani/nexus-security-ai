@@ -575,16 +575,95 @@ async function runKaliJob(tool, label) {
           } catch (assessmentError) {
             pending.bubble.textContent += '\n\nبررسی تکمیلی وب در دسترس نبود: ' + (assessmentError.message || 'خطا');
           }
-          const analysisPrompt = 'شواهد زیر از اجرای واقعی ابزارهای NEXUS روی هدفی که اپراتور مجاز اعلام کرده جمع شده‌اند. به فارسی تحلیل کن؛ مشاهدات قطعی را از فرضیه جدا کن، false positive را مشخص کن، برای هر مورد شواهد و شدت و راهکار اصلاح و retest بده. هیچ تستی را که در شواهد نیست انجام‌شده ادعا نکن. دسته‌های بررسی‌نشده OWASP را صریحاً not assessed اعلام کن.\n\n' +
-            JSON.stringify({ kali_assessment: result, web_assessment: webEvidence });
-          const analysisResponse = await fetch('/api/chat', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(chatPayload([{ role: 'user', content: analysisPrompt }]))
-          });
-          const analysisData = await analysisResponse.json();
-          if (!analysisResponse.ok) throw new Error(analysisData.detail?.message || analysisData.detail || 'مدل نتوانست شواهد را تحلیل کند.');
-          addMessage(analysisData.reply, 'assistant');
+          // Keep the evidence payload below ChatMessage's 12k limit. Preserve facts,
+          // not raw command output or response bodies.
+          const clipText = (value, limit = 900) => String(value ?? '').slice(0, limit);
+          const compactKali = {
+            mission_id: result.mission_id,
+            target: result.target || target,
+            mission_status: result.mission_status,
+            duration_seconds: result.duration_seconds,
+            completed_stages: result.completed_stages,
+            total_stages: result.total_stages,
+            decision_summary: clipText(result.decision_summary, 1200),
+            stages: (Array.isArray(result.stages) ? result.stages : []).slice(0, 8).map(stage => ({
+              stage: clipText(stage.stage, 100),
+              status: clipText(stage.status, 40),
+              duration_seconds: stage.duration_seconds,
+              error: clipText(stage.error, 500),
+              evidence: typeof stage.evidence === 'string'
+                ? clipText(stage.evidence, 1200)
+                : JSON.stringify(stage.evidence ?? {}).slice(0, 1800)
+            }))
+          };
+          const compactWeb = webEvidence ? {
+            target: webEvidence.target,
+            summary: clipText(webEvidence.summary, 800),
+            checks_performed: (webEvidence.checks_performed || []).slice(0, 20),
+            observations: (webEvidence.observations || []).slice(0, 30).map(item => ({
+              path: item.path, method: item.method, status_code: item.status_code,
+              content_type: item.content_type, server: item.server
+            })),
+            findings: (webEvidence.findings || []).slice(0, 30).map(item => ({
+              title: clipText(item.title, 180), severity: item.severity,
+              path: item.path, evidence: clipText(item.evidence, 500),
+              impact: clipText(item.impact, 500), confidence: item.confidence
+            })),
+            limitations: clipText(webEvidence.limitations, 1200),
+            owasp_coverage: webEvidence.owasp_coverage
+          } : null;
+          const evidencePayload = { kali_assessment: compactKali, web_assessment: compactWeb };
+          let analysisPrompt = 'گزارش فنی فارسی و کامل اما مبتنی بر شواهد تهیه کن. ابتدا خلاصه اجرایی، سپس روش و مراحل واقعاً اجراشده، یافته‌ها با شدت/اطمینان/شاهد/اثر/اصلاح/آزمون مجدد، خطاها و محدودیت‌ها، پوشش OWASP و موارد بررسی‌نشده، و در پایان برنامه مرحله بعد را بنویس. یافته‌های تکراری را ادغام کن. نبود یک هدر را به‌تنهایی آسیب‌پذیری قابل بهره‌برداری ندان. هیچ تست یا نتیجه‌ای را که در داده‌ها نیست ادعا نکن. اگر شواهد کافی نیست، دقیقاً بگو چه داده‌ای کم است.\n\n' +
+            JSON.stringify(evidencePayload);
+          if (analysisPrompt.length > 10000) {
+            compactKali.stages = compactKali.stages.map(stage => ({...stage, evidence: clipText(stage.evidence, 500)}));
+            if (compactWeb) {
+              compactWeb.observations = compactWeb.observations.slice(0, 15);
+              compactWeb.findings = compactWeb.findings.slice(0, 15);
+            }
+            analysisPrompt = 'گزارش فنی فارسی بر اساس شواهد واقعی تهیه کن؛ یافته، شاهد، شدت، اطمینان، اصلاح، محدودیت‌ها و موارد OWASP بررسی‌نشده را مشخص کن. هیچ تستی را جعل نکن.\n\n' + JSON.stringify(evidencePayload);
+          }
+          let analysisData = null;
+          let lastAnalysisError = '';
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              const analysisResponse = await fetch('/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(chatPayload([{ role: 'user', content: analysisPrompt }]))
+              });
+              const body = await analysisResponse.json();
+              if (!analysisResponse.ok) throw new Error(body.detail?.message || body.detail || ('HTTP ' + analysisResponse.status));
+              if (!body.reply || !String(body.reply).trim()) throw new Error('پاسخ مدل خالی بود.');
+              analysisData = body;
+              break;
+            } catch (analysisError) {
+              lastAnalysisError = analysisError.message || 'خطای نامشخص';
+              if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 1800));
+            }
+          }
+          if (analysisData) {
+            addMessage(analysisData.reply, 'assistant');
+          } else {
+            // Deterministic evidence report ensures that a model outage never hides
+            // the completed technical assessment.
+            const fallbackLines = [
+              'گزارش فنی NEXUS-BLACK — تحلیل مدل در دسترس نبود',
+              'هدف: ' + (compactKali.target || target),
+              'شناسه مأموریت: ' + (compactKali.mission_id || 'نامشخص'),
+              'وضعیت: ' + (compactKali.mission_status || 'نامشخص'),
+              'مراحل موفق: ' + (compactKali.completed_stages ?? 0) + ' از ' + (compactKali.total_stages ?? compactKali.stages.length),
+              '',
+              'مراحل و شواهد:',
+              ...compactKali.stages.map(stage => '- ' + stage.stage + ' | ' + stage.status + (stage.error ? ' | خطا: ' + stage.error : '') + '\n  ' + stage.evidence),
+              '',
+              'یافته‌های وب:',
+              ...((compactWeb?.findings || []).map(item => '- [' + (item.severity || 'نامشخص') + '] ' + item.title + ' — ' + item.path + ' — ' + item.evidence)),
+              '',
+              'محدودیت: تحلیل زبانی مدل ناموفق بود (' + lastAnalysisError + '). این خروجی فقط خلاصه شواهد ثبت‌شده است؛ تست‌های اجرا‌نشده تأییدشده محسوب نمی‌شوند.'
+            ];
+            addMessage(fallbackLines.join('\n'), 'assistant');
+          }
         } else if (tool === 'live_surface_assessment') {
           const checks = Array.isArray(result.results) ? result.results : [];
           pending.bubble.textContent = 'گزارش ارزیابی زنده Kali برای ' + (result.target || job.target) + '\n\n' +
