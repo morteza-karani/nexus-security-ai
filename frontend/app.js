@@ -156,7 +156,15 @@ async function loadHackerOneScope(handle) {
     const eligible = (data.assets || []).filter(asset => asset.eligible);
     hackeroneAsset.replaceChildren(new Option('دارایی مجاز را انتخاب کن', ''));
     for (const asset of eligible) {
-      hackeroneAsset.add(new Option(asset.asset_identifier + ' · ' + (asset.asset_type || 'asset'), asset.asset_identifier));
+      const raw = asset.asset_identifier;
+      let host = '';
+      try {
+        if (!raw.includes('*')) {
+          const parsed = new URL(raw.includes('://') ? raw : 'https://' + raw);
+          if (parsed.protocol === 'https:' && !parsed.username && !parsed.password && (!parsed.port || parsed.port === '443') && (parsed.pathname === '/' || parsed.pathname === '') && !parsed.search && !parsed.hash) host = parsed.hostname.toLowerCase();
+        }
+      } catch {}
+      if (host) hackeroneAsset.add(new Option(raw + ' · ' + (asset.asset_type || 'asset'), host));
     }
     hackeroneAsset.disabled = eligible.length === 0;
     hackeroneScopeStatus.textContent = 'Scope برنامه ' + handle + ': ' + data.eligible_count + ' دارایی مجاز و ' + data.ineligible_count + ' دارایی غیرمجاز. موارد wildcard خودکار گسترش داده نمی‌شوند؛ متن policy را قبل از تست بخوان.';
