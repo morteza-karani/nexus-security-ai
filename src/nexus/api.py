@@ -63,7 +63,7 @@ class ChatRequest(BaseModel):
 
 class AssessmentRequest(BaseModel):
     target: str = Field(min_length=3, max_length=253)
-    program_handle: str = Field(min_length=1, max_length=120)
+    program_handle: str | None = Field(default=None, min_length=1, max_length=120)
     authorization_confirmed: bool
 
 
@@ -171,8 +171,9 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.") from exc
     if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
-    from nexus.hackerone_api import assert_eligible_host
-    await assert_eligible_host(request.program_handle, host)
+    if request.program_handle:
+        from nexus.hackerone_api import assert_eligible_host
+        await assert_eligible_host(request.program_handle, host)
 
     client_ip = http_request.client.host if http_request.client else "unknown"
     now = asyncio.get_running_loop().time()
@@ -464,8 +465,9 @@ async def create_agent_job(payload: AgentJobRequest, request: Request) -> dict:
     if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
     await _public_dns_check(host)
-    from nexus.hackerone_api import assert_eligible_host
-    await assert_eligible_host(payload.program_handle, host)
+    if payload.program_handle:
+        from nexus.hackerone_api import assert_eligible_host
+        await assert_eligible_host(payload.program_handle, host)
     if len(_agent_pending) >= _AGENT_MAX_QUEUE:
         raise HTTPException(status_code=429, detail="صف Agent پر است؛ بعداً دوباره تلاش کن.")
     job_id = uuid.uuid4().hex
@@ -475,7 +477,7 @@ async def create_agent_job(payload: AgentJobRequest, request: Request) -> dict:
         "target": f"https://{host}/",
         "scope_host": host,
         "authorization_confirmed": True,
-        "authorization_method": "hackerone_live_structured_scope_plus_user_confirmation",
+        "authorization_method": "hackerone_live_scope_plus_user_confirmation" if payload.program_handle else "per_request_owner_or_authorized_operator_attestation",
         "program_handle": payload.program_handle,
         "status": "queued",
     }
