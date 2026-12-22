@@ -1,17 +1,21 @@
-""""NEXUS HTTP API and same-origin web app."""
+"""NEXUS HTTP API, live authorized assessment tools, and same-origin web app."""
 from __future__ import annotations
 
+import asyncio
+import ipaddress
 import os
+import socket
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlparse
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="NEXUS Security AI", version="0.2.0")
+app = FastAPI(title="NEXUS Security AI", version="0.3.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -20,18 +24,18 @@ app.add_middleware(
     allow_headers=["Content-Type", "Authorization"],
 )
 
-# Render installs the Python package into .venv/site-packages, so __file__
-# points inside the virtualenv rather than the repository. The service starts
-# from the repository root; resolve the frontend from the working directory.
 FRONTEND = Path(os.getenv("NEXUS_FRONTEND_DIR", str(Path.cwd() / "frontend"))).resolve()
-SYSTEM_PROMPT = """You are NEXUS, a Persian-first cybersecurity research assistant.
-Help with defensive security, authorized bug bounty research, secure coding,
-scope interpretation, vulnerability analysis, and responsible disclosure.
-Never assist with credential theft, persistence, stealth, destructive activity,
-data exfiltration, denial of service, or testing outside explicitly authorized scope.
-Do not claim to have scanned, tested, or verified a target unless a connected tool
-actually performed that action. Explain uncertainty and request written authorization
-before any active security testing. Keep all findings as drafts for human review."""
+SYSTEM_PROMPT = """You are NEXUS, a Persian-first cybersecurity assistant and authorized security-testing analyst.
+You must distinguish clearly between advice and tests actually executed by NEXUS tools.
+Never claim a scan, exploit, verification, or network observation occurred unless a connected tool returned evidence.
+When live assessment evidence is supplied, analyze each observation, explain its security impact and confidence,
+separate confirmed findings from hypotheses, and recommend safe remediation and retesting.
+Only support systems explicitly authorized by their owner. Do not assist credential theft, persistence,
+stealth, destructive activity, data exfiltration, denial of service, or testing outside the authorized scope.
+Keep findings as drafts for human review and never claim that a limited check is a complete penetration test."""
+
+# Minimal in-memory rate limit; the target is additionally restricted by NEXUS_ALLOWED_TARGETS.
+_assessment_last_run: dict[str, float] = {}
 
 
 class ChatMessage(BaseModel):
@@ -41,6 +45,89 @@ class ChatMessage(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=30)
+
+
+class AssessmentRequest(BaseModel):
+    target: str = Field(min_length=3, max_length=253)
+    authorization_confirmed: bool
+
+
+def _allowed_hosts() -> set[str]:
+    return {
+        item.strip().lower().rstrip(".")
+        for item in os.getenv("NEXUS_ALLOWED_TARGETS", "").split(",")
+        if item.strip()
+    }
+
+
+async def _public_dns_check(host: str) -> list[str]:
+    try:
+        records = await asyncio.to_thread(
+            socket.getaddrinfo, host, 443, type=socket.SOCK_STREAM
+        )
+    except socket.gaierror as exc:
+        raise HTTPException(status_code=400, detail="دامنه به IP تبدیل نشد.") from exc
+    addresses = sorted({record[4][0] for record in records})
+    if not addresses:
+        raise HTTPException(status_code=400, detail="برای دامنه IP پیدا نشد.")
+    for raw_ip in addresses:
+        ip = ipaddress.ip_address(raw_ip)
+        if not ip.is_global:
+            raise HTTPException(status_code=400, detail="دامنه به IP عمومی معتبر اشاره نمی‌کند.")
+    return addresses
+
+
+def _header_findings(headers: httpx.Headers, path: str) -> list[dict]:
+    findings: list[dict] = []
+    checks = [
+        ("strict-transport-security", "نبود HSTS", "مرورگرها مجبور به استفاده از HTTPS نمی‌شوند.", "medium"),
+        ("content-security-policy", "نبود Content Security Policy", "سیاست محدودکننده‌ای برای منابع و اسکریپت‌های صفحه اعلام نشده است.", "medium"),
+        ("x-content-type-options", "نبود X-Content-Type-Options", "مرورگر ممکن است نوع محتوا را حدس بزند.", "low"),
+        ("referrer-policy", "نبود Referrer-Policy", "کنترل صریحی برای اطلاعات ارسالی در Referer دیده نشد.", "low"),
+        ("permissions-policy", "نبود Permissions-Policy", "محدودیت صریحی برای قابلیت‌های مرورگر اعلام نشده است.", "low"),
+    ]
+    for header, title, detail, severity in checks:
+        if not headers.get(header):
+            findings.append({
+                "title": title, "severity": severity, "path": path,
+                "evidence": f"Response header missing: {header}",
+                "impact": detail,
+            })
+    csp = headers.get("content-security-policy", "")
+    xfo = headers.get("x-frame-options", "")
+    if not xfo and "frame-ancestors" not in csp.lower():
+        findings.append({
+            "title": "نبود محافظت ضد Clickjacking", "severity": "medium", "path": path,
+            "evidence": "Neither X-Frame-Options nor CSP frame-ancestors was present.",
+            "impact": "صفحه ممکن است در iframe دامنه‌های دیگر نمایش داده شود.",
+        })
+    if path == "/login":
+        cache = headers.get("cache-control", "").lower()
+        if "no-store" not in cache:
+            findings.append({
+                "title": "Cache-Control صفحه ورود نیاز به بررسی دارد", "severity": "low", "path": path,
+                "evidence": f"Cache-Control: {headers.get('cache-control', '(missing)')}",
+                "impact": "بهتر است صفحه ورود و پاسخ‌های حاوی داده حساس cache نشوند.",
+            })
+        cookies = headers.get_list("set-cookie")
+        for cookie in cookies:
+            lower = cookie.lower()
+            missing = [flag for flag in ("secure", "httponly", "samesite") if flag not in lower]
+            if missing:
+                findings.append({
+                    "title": "تنظیمات امنیتی کوکی ناقص است", "severity": "medium", "path": path,
+                    "evidence": "Set-Cookie is missing: " + ", ".join(missing),
+                    "impact": "پرچم‌های Secure، HttpOnly و SameSite به کاهش برخی ریسک‌های سرقت یا ارسال ناخواسته کوکی کمک می‌کنند.",
+                })
+    server = headers.get("server")
+    powered = headers.get("x-powered-by")
+    if server or powered:
+        findings.append({
+            "title": "افشای اطلاعات فناوری سرور", "severity": "info", "path": path,
+            "evidence": "; ".join(x for x in [f"Server: {server}" if server else "", f"X-Powered-By: {powered}" if powered else ""] if x),
+            "impact": "اطلاعات نسخه یا فناوری می‌تواند به شناسایی سطح حمله کمک کند.",
+        })
+    return findings
 
 
 @app.get("/api/health")
@@ -53,8 +140,88 @@ async def health() -> dict:
     return {
         "status": "ok",
         "service": "NEXUS Security AI",
+        "version": "0.3.0",
         "model_configured": configured,
         "model": os.getenv("NEXUS_MODEL") if configured else None,
+        "live_assessment_configured": bool(_allowed_hosts()),
+    }
+
+
+@app.post("/api/assessment")
+async def live_assessment(request: AssessmentRequest, http_request: Request) -> dict:
+    if not request.authorization_confirmed:
+        raise HTTPException(status_code=403, detail="برای شروع، مجوز تست این هدف را تأیید کن.")
+    parsed = urlparse(request.target if "://" in request.target else "https://" + request.target)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if parsed.scheme != "https" or not host or parsed.username or parsed.password or parsed.port not in (None, 443):
+        raise HTTPException(status_code=400, detail="فقط آدرس HTTPS استاندارد و بدون اطلاعات ورود پذیرفته می‌شود.")
+    if parsed.path not in ("", "/", "/login") or parsed.query or parsed.fragment:
+        raise HTTPException(status_code=400, detail="در این مرحله فقط دامنه یا مسیر /login پذیرفته می‌شود.")
+    if host not in _allowed_hosts():
+        raise HTTPException(status_code=403, detail="این دامنه در فهرست هدف‌های مجاز NEXUS ثبت نشده است.")
+    client_ip = http_request.client.host if http_request.client else "unknown"
+    now = asyncio.get_running_loop().time()
+    if now - _assessment_last_run.get(client_ip, 0) < 60:
+        raise HTTPException(status_code=429, detail="برای جلوگیری از فشار روی سایت، بین ارزیابی‌ها ۶۰ ثانیه فاصله لازم است.")
+    _assessment_last_run[client_ip] = now
+
+    addresses = await _public_dns_check(host)
+    findings: list[dict] = []
+    observations: list[dict] = []
+    checked_paths = ["/", "/login"]
+    try:
+        timeout = httpx.Timeout(12.0, connect=8.0)
+        async with httpx.AsyncClient(
+            timeout=timeout, verify=True, follow_redirects=False,
+            headers={"User-Agent": "NEXUS-Authorized-Security-Assessment/0.3"}
+        ) as client:
+            for path in checked_paths:
+                url = f"https://{host}{path}"
+                async with client.stream("GET", url) as response:
+                    # Read only a small bounded prefix; body contents are not stored or returned.
+                    read_bytes = 0
+                    async for chunk in response.aiter_bytes():
+                        read_bytes += len(chunk)
+                        if read_bytes >= 8192:
+                            break
+                    observations.append({
+                        "path": path,
+                        "status_code": response.status_code,
+                        "http_version": response.http_version,
+                        "content_type": response.headers.get("content-type"),
+                        "server": response.headers.get("server"),
+                    })
+                    findings.extend(_header_findings(response.headers, path))
+                    if response.status_code >= 500:
+                        findings.append({
+                            "title": "پاسخ خطای سمت سرور", "severity": "info", "path": path,
+                            "evidence": f"HTTP {response.status_code}",
+                            "impact": "این پاسخ نیازمند بررسی لاگ‌های سرور است؛ به‌تنهایی اثبات آسیب‌پذیری نیست.",
+                        })
+    except httpx.ConnectError as exc:
+        raise HTTPException(status_code=502, detail="اتصال امن برقرار نشد؛ گواهی TLS یا دسترسی شبکه را بررسی کن.") from exc
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="پاسخ هدف در مهلت تعیین‌شده دریافت نشد.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="خطای ارتباطی هنگام ارزیابی هدف رخ داد.") from exc
+
+    unique: dict[tuple, dict] = {}
+    for item in findings:
+        unique[(item["title"], item["path"], item["evidence"])] = item
+    final_findings = list(unique.values())
+    summary = (
+        f"ارزیابی زنده NEXUS برای {host}: {len(observations)} مسیر بررسی شد و "
+        f"{len(final_findings)} مشاهده/یافته ثبت شد. این بررسی محدود و غیرمخرب است."
+    )
+    return {
+        "target": host,
+        "authorization_confirmed": True,
+        "resolved_public_ips": addresses,
+        "checks_performed": ["DNS public-address validation", "HTTPS/TLS certificate verification", "HTTP response headers", "login cookie and cache directives"],
+        "observations": observations,
+        "findings": final_findings,
+        "summary": summary,
+        "limitations": "این نسخه آزمون احراز هویت، منطق کسب‌وکار، تزریق، XSS، SQLi یا بهره‌برداری را انجام نمی‌دهد و جایگزین تست نفوذ کامل نیست.",
     }
 
 
@@ -64,19 +231,15 @@ async def chat(request: ChatRequest) -> dict:
     api_key = os.getenv("NEXUS_API_KEY", "").strip()
     model = os.getenv("NEXUS_MODEL", "").strip()
     if not (base_url and api_key and model):
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "code": "model_not_configured",
-                "message": "هنوز ارائه‌دهنده مدل هوش مصنوعی در تنظیمات سرور تعریف نشده است.",
-            },
-        )
-
+        raise HTTPException(status_code=503, detail={
+            "code": "model_not_configured",
+            "message": "هنوز ارائه‌دهنده مدل هوش مصنوعی در تنظیمات سرور تعریف نشده است.",
+        })
     payload = {
         "model": model,
         "messages": [{"role": "system", "content": SYSTEM_PROMPT}]
         + [item.model_dump() for item in request.messages],
-        "temperature": 0.4,
+        "temperature": 0.3,
         "stream": False,
     }
     try:
@@ -95,11 +258,7 @@ async def chat(request: ChatRequest) -> dict:
     except httpx.TimeoutException as exc:
         raise HTTPException(status_code=504, detail="پاسخ مدل بیش از حد طول کشید؛ دوباره تلاش کن.") from exc
     except httpx.HTTPStatusError as exc:
-        # Do not expose provider response bodies, which may contain sensitive details.
-        raise HTTPException(
-            status_code=502,
-            detail=f"ارائه‌دهنده مدل خطای HTTP {exc.response.status_code} برگرداند.",
-        ) from exc
+        raise HTTPException(status_code=502, detail=f"ارائه‌دهنده مدل خطای HTTP {exc.response.status_code} برگرداند.") from exc
     except (KeyError, IndexError, ValueError) as exc:
         raise HTTPException(status_code=502, detail="پاسخ ارائه‌دهنده مدل قابل‌خواندن نبود.") from exc
     except httpx.HTTPError as exc:
