@@ -371,7 +371,7 @@ _AGENT_MAX_QUEUE = 50
 
 class AgentJobRequest(BaseModel):
     target: str = Field(min_length=3, max_length=253)
-    tool: Literal["http_headers"] = "http_headers"
+    tool: Literal["http_headers", "tool_inventory"] = "http_headers"
     authorization_confirmed: bool
 
 
@@ -443,6 +443,18 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
             },
             "error": str(safe_result.get("error", ""))[:500] or None,
         }
+    elif job["tool"] == "tool_inventory":
+        inventory = safe_result.get("inventory", [])
+        safe_items = []
+        if isinstance(inventory, list):
+            for item in inventory[:100]:
+                if isinstance(item, dict):
+                    safe_items.append({
+                        "name": str(item.get("name", ""))[:80],
+                        "category": str(item.get("category", "other"))[:40],
+                        "installed": bool(item.get("installed", False)),
+                    })
+        safe_result = {"inventory": safe_items, "detected_count": sum(1 for item in safe_items if item["installed"])}
     job.update({"status": payload.status, "result": safe_result})
     return {"accepted": True, "job_id": payload.job_id, "status": job["status"]}
 

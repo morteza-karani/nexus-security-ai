@@ -30,8 +30,29 @@ curl -sS -X POST "$NEXUS_API_URL/api/agent/jobs" \
   -d '{"target":"app.heavendesigns.in","tool":"http_headers","authorization_confirmed":true}'
 ```
 
-The agent performs one HTTPS GET to the origin, does not follow redirects, does not read or return response bodies, and sends bounded response headers back.
+For `http_headers`, the agent performs one HTTPS GET to the origin, does not follow redirects, does not read or return response bodies, and sends bounded response headers back. For `tool_inventory`, it only checks whether curated executable names exist on PATH using Python `shutil.which`; no binary is executed.
 
 ## MVP limitations
 
-The queue is in memory and is lost on service restart/redeploy; use one NEXUS web instance for this MVP. Do not treat this as a durable job system. Only one fixed low-impact tool is implemented. No arbitrary shell, crawling, exploitation, credential handling, or out-of-scope targets.
+The queue is in memory and is lost on service restart/redeploy; use one NEXUS web instance for this MVP. Do not treat this as a durable job system. Only the current fixed operations are HTTP response-header collection and PATH-only tool inventory. Inventory checks whether curated Kali executables are present; it never launches them. More adapters will be added individually with explicit scope and impact limits. No arbitrary shell, crawling, exploitation, credential handling, or out-of-scope targets.
+
+
+## Request a Kali tool inventory
+
+Use the same authenticated job endpoint, with the currently allowlisted host as the scope anchor:
+
+```bash
+curl -sS -X POST "$NEXUS_API_URL/api/agent/jobs" \
+  -H "Authorization: Bearer $NEXUS_AGENT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"target":"app.heavendesigns.in","tool":"tool_inventory","authorization_confirmed":true}'
+```
+
+The response includes a job ID. After the Agent reports completion, retrieve it with:
+
+```bash
+curl -sS "$NEXUS_API_URL/api/agent/jobs/JOB_ID" \
+  -H "Authorization: Bearer $NEXUS_AGENT_TOKEN"
+```
+
+The result contains the detected tool names, categories, and installed flags. It does not expose local filesystem paths.

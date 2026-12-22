@@ -38,3 +38,54 @@ def test_chat_rejects_empty_message():
     )
 
     assert response.status_code == 422
+
+
+
+def test_kali_agent_tool_inventory_is_authenticated_and_bounded(monkeypatch):
+    from nexus import api
+
+    monkeypatch.setenv("NEXUS_AGENT_TOKEN", "test-agent-token")
+    monkeypatch.setenv("NEXUS_ALLOWED_TARGETS", "app.heavendesigns.in")
+    api._agent_jobs.clear()
+    api._agent_pending.clear()
+    headers = {"Authorization": "Bearer test-agent-token"}
+
+    created = client.post(
+        "/api/agent/jobs",
+        headers=headers,
+        json={
+            "target": "app.heavendesigns.in",
+            "tool": "tool_inventory",
+            "authorization_confirmed": True,
+        },
+    )
+    assert created.status_code == 200
+    job_id = created.json()["job"]["job_id"]
+
+    polled = client.get("/api/agent/poll", headers=headers)
+    assert polled.status_code == 200
+    assert polled.json()["job"]["tool"] == "tool_inventory"
+
+    submitted = client.post(
+        "/api/agent/result",
+        headers=headers,
+        json={
+            "job_id": job_id,
+            "status": "completed",
+            "result": {
+                "inventory": [
+                    {"name": "nmap", "category": "network", "installed": True, "path": "/private/path"},
+                    {"name": "sqlmap", "category": "web", "installed": False},
+                ],
+            },
+        },
+    )
+    assert submitted.status_code == 200
+
+    saved = client.get(f"/api/agent/jobs/{job_id}", headers=headers).json()["job"]
+    assert saved["result"]["detected_count"] == 1
+    assert saved["result"]["inventory"][0] == {
+        "name": "nmap", "category": "network", "installed": True
+    }
+    assert "path" not in saved["result"]["inventory"][0]
+    assert client.get("/api/agent/poll").status_code == 401
