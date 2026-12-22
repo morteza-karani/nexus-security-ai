@@ -311,7 +311,7 @@ def test_chat_continues_when_provider_hits_output_limit(monkeypatch):
 
     assert response.status_code == 200
     body = response.json()
-    assert body["reply"] == "بخش اول\\n\\nبخش دوم"
+    assert body["reply"] == "بخش اول\n\nبخش دوم"
     assert body["completion_status"] == "complete"
     assert body["finish_reason"] == "stop"
     assert body["continuation_count"] == 1
