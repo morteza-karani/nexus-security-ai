@@ -157,7 +157,7 @@ def discover_packages() -> dict:
     if not query:
         raise RuntimeError("dpkg-query is not available on this Kali system.")
     completed = subprocess.run(
-        [query, "-W", "-f=${binary:Package}\\t${Version}\n"],
+        [query, "-W", "-f=${binary:Package}\\t${Version}\\n"],
         capture_output=True, text=True, timeout=30, check=False,
     )
     if completed.returncode != 0:
