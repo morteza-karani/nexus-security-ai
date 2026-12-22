@@ -236,7 +236,7 @@ function parseLabRequest(message) {
 
 function parseAutonomousAssessmentIntent(message) {
   const asksForAssessment = /تست\s*نفوذ|پنتست|ارزیابی\s+امنیتی\s+زنده|اسکن\s+امنیتی\s+زنده|penetration\s*test|pentest|autonomous\s+assessment/i.test(message);
-  const asksToAct = /می.?خواهم|می.?خوام|اجرا|انجام|شروع|بررسی|اسکن|تست\s+کن|run|start|scan|test/i.test(message);
+  const asksToAct = /می.?خواهم|می.?خوام|اجرا|انجام|شروع|بررسی|اسکن|تبدیل|بساز|کن|خودکار|run|start|scan|test/i.test(message);
   return asksForAssessment && asksToAct;
 }
 
