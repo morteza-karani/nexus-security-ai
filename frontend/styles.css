@@ -13,3 +13,6 @@ button,textarea{font:inherit}button{color:inherit;cursor:pointer}.sidebar{width:
 .assessment-note{font-size:9px;line-height:1.9;color:#737782;margin:10px 0 0}
 .message.tool .bubble{border-color:rgba(181,243,107,.18);background:#1b2119}
 @media(max-width:800px){.assessment-card{padding:14px}.assessment-heading{margin-bottom:11px}}
+
+.report-download{display:block;margin:9px 0 0 auto;padding:8px 12px;border:1px solid rgba(181,243,107,.3);border-radius:8px;background:rgba(181,243,107,.08);color:#d8f6b8;font:inherit;font-size:10px;cursor:pointer}
+.report-download:hover{background:rgba(181,243,107,.15)}
