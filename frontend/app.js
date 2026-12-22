@@ -7,6 +7,10 @@ const sidebar = document.getElementById('sidebar');
 const composerHint = document.querySelector('.composer-hint');
 const assessmentBtn = document.getElementById('assessmentBtn');
 const targetInput = document.getElementById('targetInput');
+const hackeroneProgram = document.getElementById('hackeroneProgram');
+const hackeroneAsset = document.getElementById('hackeroneAsset');
+const loadHackerOneBtn = document.getElementById('loadHackerOneBtn');
+const hackeroneScopeStatus = document.getElementById('hackeroneScopeStatus');
 const authorizationCheck = document.getElementById('authorizationCheck');
 let toastTimer;
 let conversation = [];
@@ -119,6 +123,77 @@ function addMessage(text, role, extraClass = '') {
   area.scrollTop = area.scrollHeight;
   return { item, bubble };
 }
+async function loadHackerOnePrograms() {
+  if (!hackeroneProgram) return;
+  loadHackerOneBtn.disabled = true;
+  hackeroneScopeStatus.textContent = 'در حال دریافت برنامه‌های قابل‌دسترسی از HackerOne…';
+  try {
+    const response = await fetch('/api/integrations/hackerone/programs');
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || 'دریافت برنامه‌ها ناموفق بود.');
+    hackeroneProgram.replaceChildren(new Option('یک برنامه انتخاب کن', ''));
+    for (const program of (data.programs || [])) {
+      const label = program.name + (program.state ? ' · ' + program.state : '');
+      hackeroneProgram.add(new Option(label, program.handle));
+    }
+    hackeroneScopeStatus.textContent = data.count + ' برنامه از حساب متصل‌شده دریافت شد. انتخاب برنامه، Scope ساختاریافته را بارگذاری می‌کند.';
+    notify('فهرست برنامه‌های HackerOne به‌روز شد.');
+  } catch (error) {
+    hackeroneScopeStatus.textContent = error.message;
+    notify(error.message);
+  } finally {
+    loadHackerOneBtn.disabled = false;
+  }
+}
+async function loadHackerOneScope(handle) {
+  hackeroneAsset.disabled = true;
+  hackeroneAsset.replaceChildren(new Option('در حال دریافت Scope…', ''));
+  if (!handle) return;
+  try {
+    const response = await fetch('/api/integrations/hackerone/programs/' + encodeURIComponent(handle) + '/scope');
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || 'دریافت Scope ناموفق بود.');
+    const eligible = (data.assets || []).filter(asset => asset.eligible);
+    hackeroneAsset.replaceChildren(new Option('دارایی مجاز را انتخاب کن', ''));
+    let selectableCount = 0;
+    for (const asset of eligible) {
+      const raw = asset.asset_identifier;
+      let host = '';
+      try {
+        if (!raw.includes('*')) {
+          const parsed = new URL(raw.includes('://') ? raw : 'https://' + raw);
+          if (parsed.protocol === 'https:' && !parsed.username && !parsed.password && (!parsed.port || parsed.port === '443') && (parsed.pathname === '/' || parsed.pathname === '') && !parsed.search && !parsed.hash) host = parsed.hostname.toLowerCase();
+        }
+      } catch {}
+      if (host) { hackeroneAsset.add(new Option(raw + ' · ' + (asset.asset_type || 'asset'), host)); selectableCount++; }
+    }
+    hackeroneAsset.disabled = selectableCount === 0;
+    hackeroneScopeStatus.textContent = 'Scope برنامه ' + handle + ': ' + data.eligible_count + ' دارایی مجاز و ' + data.ineligible_count + ' دارایی غیرمجاز. موارد wildcard خودکار گسترش داده نمی‌شوند؛ متن policy را قبل از تست بخوان.';
+    const policyText = document.getElementById('hackeronePolicyText');
+    const exclusionList = document.getElementById('hackeroneExclusions');
+    if (policyText) policyText.textContent = data.policy || 'متن Policy از API دریافت نشد.';
+    if (exclusionList) {
+      exclusionList.replaceChildren();
+      for (const exclusion of (data.scope_exclusions || [])) {
+        const item = document.createElement('li');
+        item.textContent = (exclusion.category || 'مورد مستثنا') + ': ' + (exclusion.details || '');
+        exclusionList.appendChild(item);
+      }
+    }
+    if (data.submission_state !== 'open') notify('وضعیت ارسال گزارش این برنامه باز نیست؛ قبل از هر آزمون، وضعیت و قوانین را بررسی کن.');
+    if (!eligible.length) notify('دارایی واجد شرایطی در Scope ساختاریافته پیدا نشد.');
+  } catch (error) {
+    hackeroneAsset.replaceChildren(new Option('خطا در دریافت Scope', ''));
+    hackeroneScopeStatus.textContent = error.message;
+    notify(error.message);
+  }
+}
+loadHackerOneBtn?.addEventListener('click', loadHackerOnePrograms);
+hackeroneProgram?.addEventListener('change', () => loadHackerOneScope(hackeroneProgram.value));
+hackeroneAsset?.addEventListener('change', () => {
+  if (hackeroneAsset.value) targetInput.value = 'https://' + hackeroneAsset.value.replace(/^https?:\/\//i, '').replace(/\/$/, '') + '/';
+});
+
 async function checkHealth() {
   try {
     const response = await fetch('/api/health');
@@ -157,6 +232,7 @@ async function runToolBuilderRequest(message, request) {
     return;
   }
   const target = targetInput.value.trim();
+  const program_handle = hackeroneProgram?.value || null;
   if (!target) {
     notify('ابتدا دامنه مجاز را در کادر هدف وارد کن.');
     return;
@@ -170,7 +246,7 @@ async function runToolBuilderRequest(message, request) {
     const response = await fetch('/api/agent/build-tool', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ request: request.request, target, authorization_confirmed: true })
+      body: JSON.stringify({ request: request.request, target, program_handle, authorization_confirmed: true })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'ثبت درخواست ساخت ابزار ناموفق بود.');
@@ -256,6 +332,7 @@ async function runAssessment() {
     return;
   }
   const target = targetInput.value.trim();
+  const program_handle = hackeroneProgram?.value || null;
   if (!target) {
     notify('دامنه هدف را وارد کن.');
     targetInput.focus();
@@ -272,7 +349,7 @@ async function runAssessment() {
     const response = await fetch('/api/assessment', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target, authorization_confirmed: true })
+      body: JSON.stringify({ target, program_handle, authorization_confirmed: true })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'اجرای ارزیابی ناموفق بود.');
@@ -339,6 +416,11 @@ async function runKaliJob(tool, label) {
     return;
   }
   const target = targetInput.value.trim();
+  const program_handle = hackeroneProgram?.value || '';
+  if (!program_handle) {
+    notify('ابتدا برنامه HackerOne و Scope زنده آن را انتخاب کن.');
+    return;
+  }
   if (!target) {
     notify('دامنه هدف را وارد کن.');
     targetInput.focus();
@@ -356,7 +438,7 @@ async function runKaliJob(tool, label) {
     const response = await fetch('/api/agent/dispatch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target, tool, authorization_confirmed: true })
+      body: JSON.stringify({ target, tool, program_handle, authorization_confirmed: true })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'ثبت درخواست ناموفق بود.');

@@ -71,3 +71,20 @@ MIT license. See [LICENSE](LICENSE).
 The chat accepts slash commands such as `/build a bounded TLS certificate metadata checker`. The configured OpenRouter model proposes a declarative workflow; NEXUS validates it against a small fixed operation set and the connected Kali Agent stores it in `~/.nexus/tool_registry/`. The operator supplies the exact HTTPS target for each job; no static target list is required. Each request requires explicit authorization confirmation and public-DNS validation.
 
 This milestone stores validated blueprints, **not executable generated code**. A blueprint remains disabled until a fixed adapter is implemented, tested, reviewed, and explicitly registered. Arbitrary shell execution and model-authored Python are intentionally unavailable.
+
+
+## Optional HackerOne scope integration
+
+HackerOne is an optional scope source only. NEXUS does not require a HackerOne account or API token: an owner or authorized operator can enter a target manually for each assessment. If desired, configure these secrets on the server (for example, Render Environment) to import program scopes:
+
+- `HACKERONE_API_USERNAME`: the API token identifier (HTTP Basic username).
+- `HACKERONE_API_TOKEN`: the API token value (HTTP Basic password), with minimum read permissions for programs and structured scopes.
+
+Read-only endpoints:
+
+- `GET /api/integrations/hackerone/programs`
+- `GET /api/integrations/hackerone/programs/{handle}/scope`
+
+The web interface can load all paginated programs and structured-scope assets visible to the account (up to HackerOne's documented 10,000-scope pagination limit). It shows assets marked eligible or ineligible by HackerOne. When a HackerOne program is selected, requests are revalidated server-side against its live structured scope; only an exact eligible HTTPS root host is accepted. When no program is selected, the manually entered HTTPS host is accepted only with explicit per-request owner/authorized-operator confirmation and public-DNS validation. Wildcards and path-scoped entries are not widened into host-level permission. The integration does not submit reports or change HackerOne data.
+
+This is a dynamic scope feed, not blanket permission to test every asset. Program policy, asset eligibility, exclusions, rate limits, and current program state must be reviewed before testing. The per-run authorization confirmation and server-side public-DNS checks remain in force in both modes. A structured-scope entry alone does not override program policy or authorize destructive, credential-based, or denial-of-service testing.
