@@ -137,17 +137,16 @@ def _header_findings(headers: httpx.Headers, path: str) -> list[dict]:
 
 @app.get("/api/health")
 async def health() -> dict:
-    configured = bool(
-        os.getenv("NEXUS_API_BASE_URL")
-        and os.getenv("NEXUS_API_KEY")
-        and os.getenv("NEXUS_MODEL")
-    )
+    providers = _chat_providers()
+    primary = providers[0] if providers else None
     return {
         "status": "ok",
         "service": "NEXUS Security AI",
         "version": "0.6.0",
-        "model_configured": configured,
-        "model": os.getenv("NEXUS_MODEL") if configured else None,
+        "model_configured": bool(providers),
+        "model": primary["model"] if primary else None,
+        "providers": [{"name": item["name"], "model": item["model"]} for item in providers],
+        "fallback_configured": len(providers) > 1,
         "live_assessment_configured": bool(_allowed_hosts()),
     }
 
@@ -352,44 +351,71 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
     }
 
 
+def _chat_providers() -> list[dict[str, str]]:
+    """Return only fully configured providers, in failover order."""
+    candidates = [
+        {
+            "name": os.getenv("NEXUS_PRIMARY_PROVIDER_NAME", "OpenRouter").strip() or "Primary",
+            "base_url": os.getenv("NEXUS_API_BASE_URL", "").strip().rstrip("/"),
+            "api_key": os.getenv("NEXUS_API_KEY", "").strip(),
+            "model": os.getenv("NEXUS_MODEL", "").strip(),
+        },
+        {
+            "name": os.getenv("NEXUS_FALLBACK_PROVIDER_NAME", "Gemini").strip() or "Fallback",
+            "base_url": os.getenv("NEXUS_FALLBACK_API_BASE_URL", "").strip().rstrip("/"),
+            "api_key": os.getenv("NEXUS_FALLBACK_API_KEY", "").strip(),
+            "model": os.getenv("NEXUS_FALLBACK_MODEL", "").strip(),
+        },
+    ]
+    return [item for item in candidates if all(item[key] for key in ("base_url", "api_key", "model"))]
+
+
 @app.post("/api/chat")
 async def chat(request: ChatRequest) -> dict:
-    base_url = os.getenv("NEXUS_API_BASE_URL", "").strip().rstrip("/")
-    api_key = os.getenv("NEXUS_API_KEY", "").strip()
-    model = os.getenv("NEXUS_MODEL", "").strip()
-    if not (base_url and api_key and model):
+    providers = _chat_providers()
+    if not providers:
         raise HTTPException(status_code=503, detail={
             "code": "model_not_configured",
-            "message": "هنوز ارائه‌دهنده مدل هوش مصنوعی در تنظیمات سرور تعریف نشده است.",
+            "message": "هنوز هیچ ارائه‌دهنده مدل هوش مصنوعی در تنظیمات سرور تعریف نشده است.",
         })
-    payload = {
-        "model": model,
-        "messages": [{"role": "system", "content": (("راهنمای قابل ویرایش کاربر:\n" + request.custom_prompt.strip() + "\n\n") if request.custom_prompt.strip() else "") + SYSTEM_PROMPT}]
-        + [item.model_dump() for item in request.messages],
-        "temperature": 0.3,
-        "stream": False,
-    }
-    try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=15.0)) as client:
-            response = await client.post(
-                f"{base_url}/chat/completions",
-                headers={"Authorization": f"Bearer {api_key}"},
-                json=payload,
-            )
-            response.raise_for_status()
-            data = response.json()
-        answer = data["choices"][0]["message"]["content"]
-        if not isinstance(answer, str) or not answer.strip():
-            raise ValueError("Provider returned an empty response")
-        return {"reply": answer, "model": model}
-    except httpx.TimeoutException as exc:
-        raise HTTPException(status_code=504, detail="پاسخ مدل بیش از حد طول کشید؛ دوباره تلاش کن.") from exc
-    except httpx.HTTPStatusError as exc:
-        raise HTTPException(status_code=502, detail=f"ارائه‌دهنده مدل خطای HTTP {exc.response.status_code} برگرداند.") from exc
-    except (KeyError, IndexError, ValueError) as exc:
-        raise HTTPException(status_code=502, detail="پاسخ ارائه‌دهنده مدل قابل‌خواندن نبود.") from exc
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail="ارتباط با ارائه‌دهنده مدل برقرار نشد.") from exc
+    messages = [{"role": "system", "content": (("راهنمای قابل ویرایش کاربر:\\n" + request.custom_prompt.strip() + "\\n\\n") if request.custom_prompt.strip() else "") + SYSTEM_PROMPT}]
+    messages.extend(item.model_dump() for item in request.messages)
+    last_error: Exception | None = None
+    for index, provider in enumerate(providers):
+        payload = {
+            "model": provider["model"],
+            "messages": messages,
+            "temperature": 0.3,
+            "stream": False,
+        }
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=15.0)) as client:
+                response = await client.post(
+                    f"{provider['base_url']}/chat/completions",
+                    headers={"Authorization": f"Bearer {provider['api_key']}"},
+                    json=payload,
+                )
+                response.raise_for_status()
+                data = response.json()
+            answer = data["choices"][0]["message"]["content"]
+            if not isinstance(answer, str) or not answer.strip():
+                raise ValueError("Provider returned an empty response")
+            return {
+                "reply": answer,
+                "model": provider["model"],
+                "provider": provider["name"],
+                "fallback_used": index > 0,
+            }
+        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
+            last_error = exc
+            continue
+    if isinstance(last_error, httpx.TimeoutException):
+        message = "پاسخ هیچ‌یک از مدل‌ها در مهلت تعیین‌شده دریافت نشد؛ بعداً دوباره تلاش کن."
+    elif isinstance(last_error, httpx.HTTPStatusError):
+        message = f"همه ارائه‌دهندگان مدل ناموفق بودند؛ آخرین خطای HTTP: {last_error.response.status_code}."
+    else:
+        message = "همه ارائه‌دهندگان مدل ناموفق بودند یا پاسخ قابل‌خواندن ندادند."
+    raise HTTPException(status_code=502, detail=message) from last_error
 
 
 # Single-process MVP queue. Jobs are intentionally volatile and bounded.
