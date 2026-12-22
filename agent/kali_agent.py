@@ -488,7 +488,9 @@ def run_lab_exercise(exercise: str, workspace: Path | None = None) -> dict:
 def main() -> None:
     if not TOKEN:
         raise SystemExit("Set NEXUS_AGENT_TOKEN before starting the agent.")
-    print("NEXUS-BLACK ONLINE | controlled autonomous security agent")\n    print("Mission policy: exact authorized host only; no exploitation, persistence, stealth, or data extraction.")\n    print("Waiting for an approved mission. Ctrl+C to stop.")
+    print("NEXUS-BLACK ONLINE | controlled autonomous security agent")
+    print("Mission policy: exact authorized host only; no exploitation, persistence, stealth, or data extraction.")
+    print("Waiting for an approved mission. Ctrl+C to stop.")
     print("Tool discovery: dynamic PATH enumeration; no tool is launched.")
     while True:
         try:
