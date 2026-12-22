@@ -173,11 +173,13 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
         timeout = httpx.Timeout(12.0, connect=8.0)
         async with httpx.AsyncClient(
             timeout=timeout, verify=True, follow_redirects=False,
-            headers={"User-Agent": "NEXUS-Authorized-Security-Assessment/0.3"}
+            headers={"User-Agent": "NEXUS-Authorized-Security-Assessment/0.4"}
         ) as client:
             for path in checked_paths:
                 url = f"https://{host}{path}"
-                async with client.stream("GET", url) as response:
+                async with client.stream(
+                    "GET", url, headers={"Origin": "https://nexus-audit.invalid"}
+                ) as response:
                     # Read only a small bounded prefix; body contents are not stored or returned.
                     read_bytes = 0
                     async for chunk in response.aiter_bytes():
@@ -186,18 +188,61 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
                             break
                     observations.append({
                         "path": path,
+                        "method": "GET",
                         "status_code": response.status_code,
                         "http_version": response.http_version,
                         "content_type": response.headers.get("content-type"),
                         "server": response.headers.get("server"),
                     })
                     findings.extend(_header_findings(response.headers, path))
+                    allow_origin = response.headers.get("access-control-allow-origin", "").strip()
+                    allow_credentials = response.headers.get("access-control-allow-credentials", "").lower() == "true"
+                    if allow_origin == "https://nexus-audit.invalid" and allow_credentials:
+                        findings.append({
+                            "title": "احتمال پیکربندی ناامن CORS با Origin بازتاب‌شده",
+                            "severity": "medium", "path": path,
+                            "evidence": "Untrusted Origin was reflected and Access-Control-Allow-Credentials: true was returned.",
+                            "impact": "در صورت وجود داده حساس قابل‌خواندن از مرورگر، سایت‌های دیگر ممکن است بتوانند پاسخ را با اعتبارنامه کاربر بخوانند. نیازمند تأیید دستی با حساب آزمایشی است.",
+                        })
+                    elif allow_origin == "*":
+                        findings.append({
+                            "title": "CORS با دسترسی عمومی",
+                            "severity": "info", "path": path,
+                            "evidence": "Access-Control-Allow-Origin: *",
+                            "impact": "منابع عمومی برای هر مبدأ مرورگر قابل‌خواندن هستند؛ برای endpointهای عمومی ممکن است عمدی باشد.",
+                        })
                     if response.status_code >= 500:
                         findings.append({
                             "title": "پاسخ خطای سمت سرور", "severity": "info", "path": path,
                             "evidence": f"HTTP {response.status_code}",
                             "impact": "این پاسخ نیازمند بررسی لاگ‌های سرور است؛ به‌تنهایی اثبات آسیب‌پذیری نیست.",
                         })
+
+            # A single OPTIONS preflight is a low-impact configuration check.
+            preflight = await client.options(
+                f"https://{host}/",
+                headers={
+                    "Origin": "https://nexus-audit.invalid",
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "content-type, authorization",
+                },
+            )
+            observations.append({
+                "path": "/", "method": "OPTIONS",
+                "status_code": preflight.status_code,
+                "http_version": preflight.http_version,
+                "content_type": preflight.headers.get("content-type"),
+                "server": preflight.headers.get("server"),
+            })
+            preflight_origin = preflight.headers.get("access-control-allow-origin", "").strip()
+            preflight_credentials = preflight.headers.get("access-control-allow-credentials", "").lower() == "true"
+            if preflight_origin == "https://nexus-audit.invalid" and preflight_credentials:
+                findings.append({
+                    "title": "پاسخ Preflight، مبدأ ناشناس را با اعتبارنامه مجاز می‌کند",
+                    "severity": "medium", "path": "/",
+                    "evidence": "OPTIONS reflected the untrusted Origin and allowed credentials.",
+                    "impact": "این پیکربندی می‌تواند در کنار endpointهای حساس، خطر دسترسی بین‌مبدأیی ایجاد کند؛ بررسی دستی لازم است.",
+                })
     except httpx.ConnectError as exc:
         raise HTTPException(status_code=502, detail="اتصال امن برقرار نشد؛ گواهی TLS یا دسترسی شبکه را بررسی کن.") from exc
     except httpx.TimeoutException as exc:
@@ -217,11 +262,12 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
         "target": host,
         "authorization_confirmed": True,
         "resolved_public_ips": addresses,
-        "checks_performed": ["DNS public-address validation", "HTTPS/TLS certificate verification", "HTTP response headers", "login cookie and cache directives"],
+        "checks_performed": ["DNS public-address validation", "HTTPS/TLS certificate verification", "HTTP response headers", "CORS Origin handling", "OPTIONS preflight", "login cookie and cache directives"],
         "observations": observations,
         "findings": final_findings,
         "summary": summary,
-        "limitations": "این نسخه آزمون احراز هویت، منطق کسب‌وکار، تزریق، XSS، SQLi یا بهره‌برداری را انجام نمی‌دهد و جایگزین تست نفوذ کامل نیست.",
+        "scope": {"mode": "exact-host allowlist", "host": host, "paths": checked_paths, "redirects_followed": False},
+        "limitations": "این نسخه فقط ارزیابی پیکربندی کم‌خطر است؛ آزمون احراز هویت، کنترل دسترسی، منطق کسب‌وکار، تزریق، XSS، SQLi یا بهره‌برداری انجام نمی‌دهد و جایگزین تست نفوذ کامل نیست.",
     }
 
 
