@@ -23,7 +23,7 @@ Each mission returns a unique mission ID, timestamps, per-stage duration,
 completed/failed status, evidence, and a decision summary. The Kali agent prints
 `NEXUS-BLACK ONLINE` when it starts and waits for an approved mission.
 
-It does **not** choose arbitrary public targets or implement exploitation,
+It can identify a reflected untrusted CORS Origin combined with credentialed CORS as a high-confidence candidate; this still requires authorized validation against a sensitive read-only endpoint. It stops active validation on HTTP 429/503. It does **not** choose arbitrary public targets or implement exploitation,
 credential attacks, keylogging, trojans, persistence, stealth, log wiping,
 denial-of-service, data extraction, or out-of-scope testing. AI-designed tool
 blueprints remain declarative until a reviewed fixed adapter and tests exist.
