@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import ipaddress
 import os
 import re
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import time
 import urllib.error
@@ -15,7 +17,6 @@ import urllib.request
 
 API = os.getenv("NEXUS_API_URL", "https://nexus-security-ai-cqwz.onrender.com").rstrip("/")
 TOKEN = os.getenv("NEXUS_AGENT_TOKEN", "").strip()
-ALLOWED = {x.strip().lower().rstrip(".") for x in os.getenv("NEXUS_AGENT_ALLOWED_TARGETS", "").split(",") if x.strip()}
 POLL_SECONDS = 10
 MAX_RESPONSE_HEADERS = 40
 
@@ -47,6 +48,26 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 OPENER = urllib.request.build_opener(NoRedirect)
+def validate_scoped_target(target: str, scope_host: str, authorization_confirmed: bool):
+    """Validate exact per-job scope; no global hard-coded target list is used."""
+    if authorization_confirmed is not True:
+        raise ValueError("This job has no per-request authorization confirmation.")
+    parsed = urllib.parse.urlparse(target)
+    host = (parsed.hostname or "").encode("idna").decode("ascii").lower().rstrip(".")
+    expected = str(scope_host or "").encode("idna").decode("ascii").lower().rstrip(".")
+    if parsed.scheme != "https" or not host or host != expected:
+        raise ValueError("Job target does not match its exact authorized scope.")
+    if parsed.username or parsed.password or parsed.port not in (None, 443) or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+        raise ValueError("Only the HTTPS origin is permitted.")
+    try:
+        records = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise ValueError("Target DNS resolution failed.") from exc
+    addresses = {record[4][0] for record in records}
+    if not addresses or any(not ipaddress.ip_address(address).is_global for address in addresses):
+        raise ValueError("Target must resolve exclusively to public IP addresses.")
+    return parsed, host
+
 
 
 def request_json(path: str, method: str = "GET", data: dict | None = None) -> dict:
@@ -148,13 +169,8 @@ def discover_packages() -> dict:
             "reported_count": min(len(rows), 2500), "truncated": len(rows) > 2500,
             "discovery_method": "dpkg-query read-only package metadata"}
 
-def run_http_headers(target: str) -> dict:
-    parsed = urllib.parse.urlparse(target)
-    host = (parsed.hostname or "").lower().rstrip(".")
-    if parsed.scheme != "https" or not host or host not in ALLOWED:
-        raise ValueError("Target is not an allowed HTTPS host.")
-    if parsed.username or parsed.password or parsed.port not in (None, 443) or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
-        raise ValueError("Only the HTTPS origin is permitted.")
+def run_http_headers(target: str, scope_host: str, authorization_confirmed: bool) -> dict:
+    parsed, host = validate_scoped_target(target, scope_host, authorization_confirmed)
     req = urllib.request.Request(target, method="GET", headers={"User-Agent": "NEXUS-Kali-Agent/0.2"})
     try:
         response = OPENER.open(req, timeout=12)
@@ -167,14 +183,9 @@ def run_http_headers(target: str) -> dict:
         response.close()
 
 
-def run_passive_recon(target: str) -> dict:
+def run_passive_recon(target: str, scope_host: str, authorization_confirmed: bool) -> dict:
     """Run a tiny, fixed DNS metadata query set; no scanning or arbitrary arguments."""
-    parsed = urllib.parse.urlparse(target)
-    host = (parsed.hostname or "").lower().rstrip(".")
-    if parsed.scheme != "https" or not host or host not in ALLOWED:
-        raise ValueError("Target is not an allowed HTTPS host.")
-    if parsed.username or parsed.password or parsed.port not in (None, 443) or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
-        raise ValueError("Only the HTTPS origin is permitted.")
+    parsed, host = validate_scoped_target(target, scope_host, authorization_confirmed)
     dig = shutil.which("dig")
     if not dig:
         raise RuntimeError("The dig utility is not installed on Kali.")
@@ -196,14 +207,9 @@ def run_passive_recon(target: str) -> dict:
 
 
 
-def run_web_exposure_metadata(target: str) -> dict:
+def run_web_exposure_metadata(target: str, scope_host: str, authorization_confirmed: bool) -> dict:
     """Check fixed exposure paths with HEAD only; never read response bodies."""
-    parsed = urllib.parse.urlparse(target)
-    host = (parsed.hostname or "").lower().rstrip(".")
-    if parsed.scheme != "https" or not host or host not in ALLOWED:
-        raise ValueError("Target is not an allowed HTTPS host.")
-    if parsed.username or parsed.password or parsed.port not in (None, 443) or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
-        raise ValueError("Only the HTTPS origin is permitted.")
+    parsed, host = validate_scoped_target(target, scope_host, authorization_confirmed)
     paths = (
         "/.env", "/.git/HEAD", "/.DS_Store", "/backup.zip",
         "/swagger", "/swagger-ui", "/openapi.json", "/api-docs",
@@ -253,14 +259,9 @@ def run_web_exposure_metadata(target: str) -> dict:
 
 
 
-def run_live_surface_assessment(target: str) -> dict:
+def run_live_surface_assessment(target: str, scope_host: str, authorization_confirmed: bool) -> dict:
     """Run a bounded, fixed-argument TCP/TLS/web fingerprint assessment on an allowlisted host."""
-    parsed = urllib.parse.urlparse(target)
-    host = (parsed.hostname or "").lower().rstrip(".")
-    if parsed.scheme != "https" or not host or host not in ALLOWED:
-        raise ValueError("Target is not an allowed HTTPS host.")
-    if parsed.username or parsed.password or parsed.port not in (None, 443) or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
-        raise ValueError("Only the HTTPS origin is permitted.")
+    parsed, host = validate_scoped_target(target, scope_host, authorization_confirmed)
 
     results = []
     commands = [
@@ -361,8 +362,6 @@ def build_tool_manifest(job: dict) -> dict:
 def main() -> None:
     if not TOKEN:
         raise SystemExit("Set NEXUS_AGENT_TOKEN before starting the agent.")
-    if not ALLOWED:
-        raise SystemExit("Set NEXUS_AGENT_ALLOWED_TARGETS to the exact authorized host list.")
     print("NEXUS Kali Agent connected. Ctrl+C to stop.")
     print("Tool discovery: dynamic PATH enumeration; no tool is launched.")
     while True:
@@ -380,14 +379,19 @@ def main() -> None:
                     result = discover_tools()
                 elif tool == "package_inventory":
                     result = discover_packages()
-                elif tool == "http_headers":
-                    result = run_http_headers(job["target"])
-                elif tool == "passive_recon":
-                    result = run_passive_recon(job["target"])
-                elif tool == "live_surface_assessment":
-                    result = run_live_surface_assessment(job["target"])
-                elif tool == "tool_manifest_build":
-                    result = build_tool_manifest(job)
+                elif tool in {"http_headers", "passive_recon", "live_surface_assessment", "tool_manifest_build"}:
+                    target = job.get("target", "")
+                    scope_host = job.get("scope_host", "")
+                    confirmed = job.get("authorization_confirmed") is True
+                    validate_scoped_target(target, scope_host, confirmed)
+                    if tool == "http_headers":
+                        result = run_http_headers(target, scope_host, confirmed)
+                    elif tool == "passive_recon":
+                        result = run_passive_recon(target, scope_host, confirmed)
+                    elif tool == "live_surface_assessment":
+                        result = run_live_surface_assessment(target, scope_host, confirmed)
+                    else:
+                        result = build_tool_manifest(job)
                 else:
                     raise ValueError("Unsupported tool.")
             except Exception as exc:
