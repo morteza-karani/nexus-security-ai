@@ -5,6 +5,9 @@ const welcome = document.getElementById('welcome');
 const toast = document.getElementById('toast');
 const sidebar = document.getElementById('sidebar');
 const composerHint = document.querySelector('.composer-hint');
+const assessmentBtn = document.getElementById('assessmentBtn');
+const targetInput = document.getElementById('targetInput');
+const authorizationCheck = document.getElementById('authorizationCheck');
 let toastTimer;
 let conversation = [];
 let busy = false;
@@ -13,7 +16,7 @@ function notify(message) {
   toast.textContent = message;
   toast.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove('show'), 3200);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 3500);
 }
 function resizeInput() {
   input.style.height = 'auto';
@@ -30,7 +33,8 @@ function addMessage(text, role, extraClass = '') {
   bubble.textContent = text;
   item.append(avatar, bubble);
   messages.appendChild(item);
-  document.getElementById('chatArea').scrollTop = document.getElementById('chatArea').scrollHeight;
+  const area = document.getElementById('chatArea');
+  area.scrollTop = area.scrollHeight;
   return { item, bubble };
 }
 async function checkHealth() {
@@ -41,6 +45,11 @@ async function checkHealth() {
       composerHint.textContent = '✳ متصل به ' + data.model;
     } else {
       composerHint.textContent = '✳ مدل هوش مصنوعی هنوز در سرور تنظیم نشده';
+    }
+    if (!data.live_assessment_configured) {
+      assessmentBtn.disabled = true;
+      assessmentBtn.title = 'فهرست هدف‌های مجاز هنوز در تنظیمات سرور ثبت نشده است.';
+      notify('ابزار ارزیابی زنده هنوز در سرور پیکربندی نشده است.');
     }
   } catch {
     composerHint.textContent = '✳ ارتباط با سرور برقرار نشد';
@@ -57,7 +66,7 @@ async function sendMessage() {
   busy = true;
   sendBtn.disabled = true;
   sendBtn.textContent = '…';
-  const pending = addMessage('در حال دریافت پاسخ…', 'assistant');
+  const pending = addMessage('در حال تحلیل…', 'assistant');
   try {
     const response = await fetch('/api/chat', {
       method: 'POST',
@@ -65,19 +74,14 @@ async function sendMessage() {
       body: JSON.stringify({ messages: conversation.slice(-20) })
     });
     const data = await response.json();
-    if (!response.ok) {
-      const detail = typeof data.detail === 'string' ? data.detail : data.detail?.message;
-      throw new Error(detail || 'خطا در دریافت پاسخ از سرور');
-    }
+    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : data.detail?.message || 'خطا در دریافت پاسخ');
     pending.bubble.textContent = data.reply;
     conversation.push({ role: 'assistant', content: data.reply });
   } catch (error) {
     pending.item.remove();
-    const message = error.message || 'ارتباط با سرور برقرار نشد.';
-    addMessage(message, 'assistant');
-    notify(message);
-    // Keep the user's prompt in the visible chat, but only submit it again on a new send.
+    addMessage(error.message || 'ارتباط با سرور برقرار نشد.', 'assistant');
     conversation.pop();
+    notify(error.message || 'خطا در ارتباط');
   } finally {
     busy = false;
     sendBtn.disabled = false;
@@ -85,7 +89,64 @@ async function sendMessage() {
     input.focus();
   }
 }
+async function runAssessment() {
+  if (busy) return;
+  if (!authorizationCheck.checked) {
+    notify('ابتدا مجوز و مالکیت هدف را تأیید کن.');
+    return;
+  }
+  const target = targetInput.value.trim();
+  if (!target) {
+    notify('دامنه هدف را وارد کن.');
+    targetInput.focus();
+    return;
+  }
+  welcome.hidden = true;
+  busy = true;
+  assessmentBtn.disabled = true;
+  assessmentBtn.textContent = 'در حال اجرای آزمون…';
+  const userText = 'اجرای ارزیابی زنده و غیرمخرب برای: ' + target;
+  addMessage(userText, 'user');
+  const toolPending = addMessage('NEXUS در حال بررسی DNS، TLS و تنظیمات امنیتی پاسخ‌های وب است…', 'assistant');
+  try {
+    const response = await fetch('/api/assessment', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target, authorization_confirmed: true })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'اجرای ارزیابی ناموفق بود.');
+    const findings = Array.isArray(data.findings) ? data.findings : [];
+    const evidenceText = findings.length
+      ? findings.map((f, i) => (i + 1) + '. [' + f.severity.toUpperCase() + '] ' + f.title + ' (' + f.path + ')\nشواهد: ' + f.evidence + '\nاثر: ' + f.impact).join('\n\n')
+      : 'در بررسی‌های محدود این مرحله یافته‌ای ثبت نشد.';
+    const toolText = data.summary + '\n\nمسیرهای بررسی‌شده: ' +
+      data.observations.map(x => x.path + ' → HTTP ' + x.status_code).join(' | ') +
+      '\n\nیافته‌ها:\n' + evidenceText +
+      '\n\nمحدودیت: ' + data.limitations;
+    toolPending.bubble.textContent = toolText;
+    const analysisPrompt = 'این داده‌ها مستقیماً توسط ابزار ارزیابی زنده NEXUS جمع‌آوری شده‌اند. آن‌ها را به فارسی تحلیل کن. یافته‌های تأییدشده را از موارد اطلاعاتی جدا کن، شدت و اطمینان را توضیح بده، راهکار اصلاح و روش retest بده. ادعا نکن آزمون‌هایی خارج از فهرست انجام شده‌اند.\n\n' +
+      JSON.stringify(data);
+    const analysis = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: analysisPrompt }] })
+    });
+    const answer = await analysis.json();
+    if (!analysis.ok) throw new Error(typeof answer.detail === 'string' ? answer.detail : answer.detail?.message || 'داده‌ها بررسی شدند اما مدل نتوانست تحلیل را برگرداند.');
+    addMessage(answer.reply, 'assistant');
+    notify('ارزیابی زنده تمام شد؛ تحلیل مدل آماده است.');
+  } catch (error) {
+    toolPending.bubble.textContent = 'ارزیابی کامل نشد: ' + (error.message || 'خطای نامشخص');
+    notify(error.message || 'خطا در اجرای ارزیابی');
+  } finally {
+    busy = false;
+    assessmentBtn.disabled = false;
+    assessmentBtn.innerHTML = '<span>▶</span> اجرای آزمون زنده';
+  }
+}
 sendBtn.addEventListener('click', sendMessage);
+assessmentBtn.addEventListener('click', runAssessment);
 input.addEventListener('input', resizeInput);
 input.addEventListener('keydown', event => {
   if (event.key === 'Enter' && !event.shiftKey) {
@@ -111,6 +172,6 @@ document.getElementById('newChat').addEventListener('click', () => {
 document.getElementById('openSidebar').addEventListener('click', () => sidebar.classList.add('open'));
 document.getElementById('closeSidebar').addEventListener('click', () => sidebar.classList.remove('open'));
 document.getElementById('attachBtn').addEventListener('click', () => notify('امکان پیوست فایل در مرحله بعد اضافه می‌شود.'));
-document.getElementById('aboutBtn').addEventListener('click', () => notify('NEXUS — نسخه 0.2، اتصال مدل از طریق تنظیمات امن سرور'));
-document.getElementById('agentsNav').addEventListener('click', () => notify('پنل عامل‌های تخصصی هنوز در دست توسعه است.'));
+document.getElementById('aboutBtn').addEventListener('click', () => notify('NEXUS 0.3 — دستیار تحلیل امنیتی با ابزار ارزیابی زنده محدود'));
+document.getElementById('agentsNav').addEventListener('click', () => notify('عامل‌های تخصصی پیشرفته در مرحله بعد اضافه می‌شوند.'));
 checkHealth();
