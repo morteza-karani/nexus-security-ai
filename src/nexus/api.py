@@ -520,7 +520,6 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
                         "category": str(item.get("category", "other"))[:40],
                         "installed": bool(item.get("installed", False)),
                         "adapter": str(item.get("adapter", "inventory_only"))[:40],
-                        "path": str(item.get("path", ""))[:500],
                     })
         safe_result = {
             "inventory": safe_items,
