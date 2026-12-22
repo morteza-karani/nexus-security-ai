@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101114">
-  <meta name="description" content="NEXUS — دستیار هوشمند امنیت سایبری">
+  <meta name="description" content="NEXUS — دستیار هوشمند امنیت سایبری و ارزیابی زنده مجاز">
   <title>NEXUS — دستیار امنیت سایبری</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,8 +26,8 @@
       <div class="side-label history-label">گفتگوهای اخیر</div>
       <div class="history-list" id="historyList"><div class="empty-history">هنوز گفتگویی ندارید</div></div>
       <div class="sidebar-bottom">
-        <div class="security-note"><span class="shield">⬡</span><div><strong>امنیت در اولویت</strong><small>بررسی فقط در محدوده مجاز</small></div></div>
-        <div class="profile"><div class="avatar">N</div><div class="profile-copy"><strong>NEXUS Workspace</strong><small>نسخه آزمایشی رابط کاربری</small></div><span class="dots">•••</span></div>
+        <div class="security-note"><span class="shield">⬡</span><div><strong>امنیت در اولویت</strong><small>فقط هدف‌های مجاز و ثبت‌شده</small></div></div>
+        <div class="profile"><div class="avatar">N</div><div class="profile-copy"><strong>NEXUS Workspace</strong><small>دستیار ارزیابی امنیتی</small></div><span class="dots">•••</span></div>
       </div>
     </aside>
     <main class="main-panel">
@@ -35,21 +35,29 @@
         <div class="top-left">
           <button class="icon-btn menu-btn" id="openSidebar" aria-label="باز کردن منو">☰</button>
           <div class="mobile-brand">NEXUS <span>AI</span></div>
-          <div class="model-picker"><span class="status-dot"></span> NEXUS Assistant <span class="chevron">⌄</span></div>
+          <div class="model-picker"><span class="status-dot"></span> NEXUS Security Analyst <span class="chevron">⌄</span></div>
         </div>
-        <div class="top-right"><span class="mode-label"><i></i> محیط امن</span><button class="icon-btn" id="aboutBtn" aria-label="درباره">ⓘ</button></div>
+        <div class="top-right"><span class="mode-label"><i></i> ارزیابی مجاز</span><button class="icon-btn" id="aboutBtn" aria-label="درباره">ⓘ</button></div>
       </header>
       <section class="chat-area" id="chatArea">
         <div class="welcome" id="welcome">
           <div class="orb-wrap"><div class="orb"><div class="orb-core"></div><span class="orbit orbit-one"></span><span class="orbit orbit-two"></span></div></div>
-          <div class="eyebrow"><span></span> نسل جدید دستیار امنیت سایبری</div>
-          <h1>سلام، آماده‌ای<br><em>هوشمندانه</em> بررسی کنیم؟</h1>
-          <p class="welcome-copy">من NEXUS هستم؛ فضای کاری تو برای تحلیل امنیت، بررسی آسیب‌پذیری‌ها و مستندسازی یافته‌ها.</p>
+          <div class="eyebrow"><span></span> دستیار تحلیل و آزمون امنیتی</div>
+          <h1>امنیت را<br><em>با شواهد</em> بررسی کنیم</h1>
+          <p class="welcome-copy">NEXUS می‌تواند آزمون‌های واقعی و محدود را روی هدف‌های مجاز اجرا کند، شواهد را جمع‌آوری کند و نتیجه را تحلیل کند.</p>
+          <section class="assessment-card" aria-labelledby="assessmentTitle">
+            <div class="assessment-heading"><span class="assessment-icon">⌁</span><div><b id="assessmentTitle">ارزیابی زنده وب</b><small>نسخه اول · بررسی غیرمخرب و محدود</small></div><span class="live-pill">LIVE</span></div>
+            <label for="targetInput">دامنه هدف</label>
+            <input id="targetInput" type="url" value="https://app.heavendesigns.in" placeholder="https://example.com" autocomplete="url">
+            <label class="authorization-check"><input id="authorizationCheck" type="checkbox"><span>مالک این سامانه هستم یا مجوز کتبی و محدوده مشخص برای آزمون آن دارم.</span></label>
+            <button id="assessmentBtn" class="assessment-btn"><span>▶</span> اجرای آزمون زنده</button>
+            <p class="assessment-note">این نسخه DNS، TLS، هدرهای امنیتی، کوکی‌ها و cache صفحه ورود را بررسی می‌کند. آزمون‌های مخرب، brute force و بهره‌برداری اجرا نمی‌شوند.</p>
+          </section>
           <div class="suggestions">
-            <button class="suggestion" data-prompt="برای شروع یک ارزیابی امنیتی مجاز، چه اطلاعاتی لازم است؟"><span class="suggestion-icon">⌁</span><span><b>شروع ارزیابی امنیتی</b><small>آماده‌سازی یک بررسی مجاز</small></span><span class="arrow">←</span></button>
+            <button class="suggestion" data-prompt="نتایج آخرین ارزیابی زنده را تحلیل کن و یافته‌های تأییدشده را از فرضیه‌ها جدا کن."><span class="suggestion-icon">⌁</span><span><b>تحلیل نتایج آزمون</b><small>شواهد، شدت و راهکار اصلاح</small></span><span class="arrow">←</span></button>
             <button class="suggestion" data-prompt="محدوده مجاز یک برنامه باگ‌بانتی را چطور بررسی کنم؟"><span class="suggestion-icon">◎</span><span><b>تحلیل محدوده باگ‌بانتی</b><small>بررسی Scope و قوانین برنامه</small></span><span class="arrow">←</span></button>
-            <button class="suggestion" data-prompt="این گزارش آسیب‌پذیری را چطور ساختاردهی کنم؟"><span class="suggestion-icon">⌗</span><span><b>ساخت گزارش آسیب‌پذیری</b><small>شواهد، شدت و راهکار اصلاح</small></span><span class="arrow">←</span></button>
-            <button class="suggestion" data-prompt="تفاوت XSS و تزریق SQL را با مثال امن توضیح بده."><span class="suggestion-icon">⟡</span><span><b>یادگیری و تحلیل فنی</b><small>مفاهیم امنیتی با مثال امن</small></span><span class="arrow">←</span></button>
+            <button class="suggestion" data-prompt="این گزارش آسیب‌پذیری را به گزارش حرفه‌ای با شواهد و راهکار اصلاح تبدیل کن."><span class="suggestion-icon">⌗</span><span><b>ساخت گزارش آسیب‌پذیری</b><small>مستندسازی یافته‌ها</small></span><span class="arrow">←</span></button>
+            <button class="suggestion" data-prompt="برای آزمون امن احراز هویت و کنترل دسترسی یک برنامه وب، برنامه تست مرحله‌ای طراحی کن."><span class="suggestion-icon">⟡</span><span><b>برنامه آزمون تخصصی</b><small>طراحی تست مرحله‌ای و مجاز</small></span><span class="arrow">←</span></button>
           </div>
         </div>
         <div class="messages" id="messages" aria-live="polite"></div>
@@ -62,7 +70,7 @@
             <div class="composer-actions"><button class="tool-btn" id="attachBtn" title="پیوست (به‌زودی)" aria-label="پیوست">＋</button><button class="send-btn" id="sendBtn" aria-label="ارسال پیام">↑</button></div>
           </div>
         </div>
-        <p class="disclaimer">NEXUS ممکن است اشتباه کند. پیش از هر اقدام امنیتی، مجوز و محدوده هدف را بررسی کن.</p>
+        <p class="disclaimer">NEXUS فقط در محدوده مجاز کار می‌کند. هر نتیجه باید پیش از تصمیم امنیتی بازبینی شود.</p>
       </footer>
     </main>
   </div>
