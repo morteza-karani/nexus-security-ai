@@ -360,22 +360,39 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
 
 
 def _chat_providers() -> list[dict[str, str]]:
-    """Configure OpenRouter's guaranteed-free model router; never use paid model IDs."""
+    """Build an explicit provider order; never expose keys or silently select paid models."""
+    from urllib.parse import urlparse
+
+    selected = os.getenv("NEXUS_MODEL_PROVIDER", "openrouter").strip().lower()
+    providers: list[dict[str, str]] = []
+
+    if selected == "abliteration":
+        ablit_key = os.getenv("NEXUS_ABLITERATION_API_KEY", "").strip()
+        if ablit_key:
+            providers.append({
+                "name": "Abliteration",
+                "base_url": "https://api.abliteration.ai/v1",
+                "api_key": ablit_key,
+                "model": os.getenv("NEXUS_ABLITERATION_MODEL", "abliterated-model").strip() or "abliterated-model",
+            })
+
+    # OpenRouter's zero-priced router is retained as a fallback (or primary
+    # when NEXUS_MODEL_PROVIDER=openrouter). It never uses a paid model ID.
     base_url = os.getenv("NEXUS_API_BASE_URL", "").strip().rstrip("/")
     api_key = os.getenv("NEXUS_API_KEY", "").strip()
-    if not base_url or not api_key:
-        return []
-    # Keep this feature pinned to OpenRouter. The free router selects an eligible
-    # zero-priced model per request, avoiding stale hard-coded model identifiers.
-    from urllib.parse import urlparse
-    if urlparse(base_url).hostname not in {"openrouter.ai", "api.openrouter.ai"}:
-        return []
-    return [{
-        "name": "OpenRouter Free Router",
-        "base_url": base_url,
-        "api_key": api_key,
-        "model": "openrouter/free",
-    }]
+    if base_url and api_key and urlparse(base_url).hostname in {"openrouter.ai", "api.openrouter.ai"}:
+        openrouter = {
+            "name": "OpenRouter Free Router",
+            "base_url": base_url,
+            "api_key": api_key,
+            "model": "openrouter/free",
+        }
+        if selected == "openrouter":
+            providers.insert(0, openrouter)
+        elif selected == "abliteration":
+            providers.append(openrouter)
+
+    return providers
 
 
 @app.post("/api/chat")

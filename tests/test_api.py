@@ -359,3 +359,35 @@ def test_chat_reports_truncated_when_continuation_budget_is_exhausted(monkeypatc
     assert body["completion_status"] == "truncated"
     assert body["finish_reason"] == "length"
     assert body["continuation_count"] == 2
+
+
+def test_chat_provider_supports_abliteration_and_openrouter_fallback(monkeypatch):
+    from nexus.api import _chat_providers
+
+    monkeypatch.setenv("NEXUS_MODEL_PROVIDER", "abliteration")
+    monkeypatch.setenv("NEXUS_ABLITERATION_API_KEY", "test-ablit-key")
+    monkeypatch.delenv("NEXUS_ABLITERATION_MODEL", raising=False)
+    monkeypatch.setenv("NEXUS_API_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("NEXUS_API_KEY", "test-openrouter-key")
+
+    providers = _chat_providers()
+
+    assert [item["name"] for item in providers] == ["Abliteration", "OpenRouter Free Router"]
+    assert providers[0]["base_url"] == "https://api.abliteration.ai/v1"
+    assert providers[0]["model"] == "abliterated-model"
+    assert providers[0]["api_key"] == "test-ablit-key"
+    assert providers[1]["model"] == "openrouter/free"
+
+
+def test_chat_provider_uses_openrouter_when_abliteration_key_missing(monkeypatch):
+    from nexus.api import _chat_providers
+
+    monkeypatch.setenv("NEXUS_MODEL_PROVIDER", "abliteration")
+    monkeypatch.delenv("NEXUS_ABLITERATION_API_KEY", raising=False)
+    monkeypatch.setenv("NEXUS_API_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("NEXUS_API_KEY", "test-openrouter-key")
+
+    providers = _chat_providers()
+
+    assert len(providers) == 1
+    assert providers[0]["name"] == "OpenRouter Free Router"
