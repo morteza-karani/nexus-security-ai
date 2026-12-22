@@ -611,16 +611,31 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
                         evidence = {"summary": str(evidence)[:1000]}
                 safe_stages.append({
                     "stage": str(stage.get("stage", ""))[:60],
+                    "purpose": str(stage.get("purpose", ""))[:240],
                     "status": str(stage.get("status", ""))[:20],
+                    "duration_seconds": min(max(float(stage.get("duration_seconds", 0)), 0), 3600),
                     "evidence": evidence,
                     "error": str(stage.get("error", ""))[:500] or None,
                 })
+        safe_plan = safe_result.get("plan", [])
         safe_result = {
+            "mission_id": str(safe_result.get("mission_id", ""))[:80],
+            "mission_status": str(safe_result.get("mission_status", "unknown"))[:20],
+            "agent": str(safe_result.get("agent", "NEXUS-BLACK"))[:40],
             "target": str(safe_result.get("target", ""))[:253],
+            "started_at": str(safe_result.get("started_at", ""))[:50],
+            "finished_at": str(safe_result.get("finished_at", ""))[:50],
+            "duration_seconds": min(max(float(safe_result.get("duration_seconds", 0)), 0), 3600),
             "workflow": str(safe_result.get("workflow", ""))[:100],
+            "plan": [
+                {"stage": str(item.get("stage", ""))[:60],
+                 "purpose": str(item.get("purpose", ""))[:240]}
+                for item in safe_plan[:4] if isinstance(item, dict)
+            ] if isinstance(safe_plan, list) else [],
             "stages": safe_stages,
             "completed_stages": min(max(int(safe_result.get("completed_stages", 0)), 0), 4),
             "total_stages": min(max(int(safe_result.get("total_stages", 0)), 0), 4),
+            "decision_summary": str(safe_result.get("decision_summary", ""))[:500],
             "interpretation": str(safe_result.get("interpretation", ""))[:500],
         }
     elif job["tool"] == "lab_exercise":
