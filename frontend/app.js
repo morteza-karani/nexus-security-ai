@@ -169,6 +169,18 @@ async function loadHackerOneScope(handle) {
     }
     hackeroneAsset.disabled = selectableCount === 0;
     hackeroneScopeStatus.textContent = 'Scope برنامه ' + handle + ': ' + data.eligible_count + ' دارایی مجاز و ' + data.ineligible_count + ' دارایی غیرمجاز. موارد wildcard خودکار گسترش داده نمی‌شوند؛ متن policy را قبل از تست بخوان.';
+    const policyText = document.getElementById('hackeronePolicyText');
+    const exclusionList = document.getElementById('hackeroneExclusions');
+    if (policyText) policyText.textContent = data.policy || 'متن Policy از API دریافت نشد.';
+    if (exclusionList) {
+      exclusionList.replaceChildren();
+      for (const exclusion of (data.scope_exclusions || [])) {
+        const item = document.createElement('li');
+        item.textContent = (exclusion.category || 'مورد مستثنا') + ': ' + (exclusion.details || '');
+        exclusionList.appendChild(item);
+      }
+    }
+    if (data.submission_state !== 'open') notify('وضعیت ارسال گزارش این برنامه باز نیست؛ قبل از هر آزمون، وضعیت و قوانین را بررسی کن.');
     if (!eligible.length) notify('دارایی واجد شرایطی در Scope ساختاریافته پیدا نشد.');
   } catch (error) {
     hackeroneAsset.replaceChildren(new Option('خطا در دریافت Scope', ''));
