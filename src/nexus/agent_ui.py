@@ -51,7 +51,7 @@ async def dispatch_agent_job(payload: AgentDispatchRequest, request: Request) ->
         host = host.encode("idna").decode("ascii")
     except UnicodeError as exc:
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.") from exc
-    if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
+    if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
     await _public_dns_check(host)
 
