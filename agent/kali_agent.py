@@ -294,77 +294,69 @@ def run_live_surface_assessment(target: str) -> dict:
 
 
 def build_tool_manifest(job: dict) -> dict:
-    """Create a validated manifest and a non-runnable adapter scaffold locally."""
+    """Validate and persist an AI-designed declarative tool blueprint; never run model code."""
     request = job.get("tool_request") or {}
-    name = str(request.get("name", "")).strip().lower().replace(" ", "-")
-    executable = str(request.get("executable", "")).strip()
-    category = str(request.get("category", "other"))
-    description = str(request.get("description", ""))[:500]
-    if not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}", name):
-        raise ValueError("Invalid tool identifier.")
-    if not re.fullmatch(r"[A-Za-z0-9_.+-]{1,128}", executable):
-        raise ValueError("Executable must be a simple binary name, not a command or path.")
-    categories = {"recon", "web", "network", "tls", "frameworks", "password_audit", "forensics", "mobile", "analysis", "other"}
-    if category not in categories:
-        category = "other"
-    executable_path = shutil.which(executable)
-    manifest = {
-        "manifest_version": 1,
-        "name": name,
-        "executable": executable,
-        "category": category,
-        "description": description,
-        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
-        "output_format": "text",
-        "timeout_seconds": 60,
-        "max_output_bytes": 16000,
-        "risk_level": "moderate",
-        "requires_authorized_scope": True,
-        "adapter_id": None,
-        "readiness": "adapter_required" if executable_path else "requested",
-        "installed": executable_path is not None,
-        "executable_path": executable_path,
-        "discovery_method": "PATH lookup only; binary was not launched",
-    }
-    root = Path.home() / ".nexus" / "tool_manifests"
-    root.mkdir(parents=True, exist_ok=True)
-    manifest_path = root / (name + ".json")
-    scaffold_path = root / (name + "_adapter.py")
-    if manifest_path.exists() or scaffold_path.exists():
-        raise FileExistsError("A manifest or adapter scaffold with this name already exists; rename the request to avoid overwriting it.")
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    scaffold = '''"""Generated NEXUS adapter scaffold. Review and implement before registration."""
-ADAPTER_ID = NAME_VALUE
-EXECUTABLE = EXEC_VALUE
-CATEGORY = CATEGORY_VALUE
+    blueprint = request.get("blueprint")
+    if not isinstance(blueprint, dict):
+        raise ValueError("A model-generated blueprint is required.")
 
-def validate_input(payload):
-    """Validate a typed payload; reject unknown fields."""
-    if not isinstance(payload, dict):
-        raise ValueError("payload must be an object")
-    if payload:
-        raise ValueError("No inputs are approved yet; define a reviewed schema first.")
-    return {}
+    allowed_ops = {"dns_records", "http_headers", "tls_certificate", "tcp_connect"}
+    name = str(blueprint.get("name", "")).strip().lower()
+    description = str(blueprint.get("description", "")).strip()
+    category = str(blueprint.get("category", "other"))
+    steps = blueprint.get("steps")
+    if not re.fullmatch(r"[a-z][a-z0-9_-]{1,47}", name):
+        raise ValueError("Invalid blueprint name.")
+    if not description or len(description) > 500:
+        raise ValueError("Invalid blueprint description.")
+    if category not in {"recon", "web", "network", "tls", "analysis", "other"}:
+        raise ValueError("Invalid blueprint category.")
+    if not isinstance(steps, list) or not 1 <= len(steps) <= 12:
+        raise ValueError("Blueprint must contain 1-12 steps.")
 
-def run_adapter(payload, scope):
-    """Intentionally disabled until a reviewed fixed-argument implementation exists."""
-    validate_input(payload)
-    raise NotImplementedError("Adapter is a scaffold only; implement, test, and register it before execution.")
-'''.replace("NAME_VALUE", repr(name)).replace("EXEC_VALUE", repr(executable)).replace("CATEGORY_VALUE", repr(category))
-    scaffold_path.write_text(scaffold, encoding="utf-8")
-    return {
-        "name": name,
-        "executable": executable,
-        "category": category,
-        "installed": executable_path is not None,
-        "executable_path": executable_path,
-        "manifest_path": str(manifest_path),
-        "adapter_scaffold_path": str(scaffold_path),
-        "readiness": manifest["readiness"],
+    clean_steps = []
+    for step in steps:
+        if not isinstance(step, dict) or set(step) - {"operation", "purpose", "ports"}:
+            raise ValueError("Unsupported blueprint step fields.")
+        operation = step.get("operation")
+        if operation not in allowed_ops:
+            raise ValueError("Unsupported blueprint operation.")
+        clean = {"operation": operation, "purpose": str(step.get("purpose", ""))[:180]}
+        if operation == "tcp_connect":
+            ports = step.get("ports")
+            if (not isinstance(ports, list) or not 1 <= len(ports) <= 32
+                    or any(type(port) is not int or port < 1 or port > 1024 for port in ports)):
+                raise ValueError("tcp_connect ports must be 1-32 integers from 1 to 1024.")
+            clean["ports"] = sorted(set(ports))
+        elif "ports" in step:
+            raise ValueError("ports is only valid for tcp_connect.")
+        clean_steps.append(clean)
+
+    record = {
+        "schema_version": 1, "name": name, "description": description,
+        "category": category, "steps": clean_steps,
+        "readiness": "blueprint_validated_pending_adapter",
         "execution_enabled": False,
-        "note": "Manifest and adapter scaffold created. The adapter is not executable until its typed implementation is reviewed, tested, and registered.",
+        "safety": {
+            "requires_exact_allowlisted_target": True,
+            "no_generated_code": True,
+            "no_shell_commands": True,
+            "no_arbitrary_arguments": True,
+            "human_review_required": True,
+        },
     }
-
+    root = Path.home() / ".nexus" / "tool_registry"
+    root.mkdir(parents=True, exist_ok=True)
+    blueprint_path = root / (name + ".json")
+    if blueprint_path.exists():
+        raise FileExistsError("A tool with this name already exists; choose a new name to avoid overwriting.")
+    blueprint_path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return {
+        "name": name, "description": description, "category": category,
+        "step_count": len(clean_steps), "blueprint_path": str(blueprint_path),
+        "readiness": record["readiness"], "execution_enabled": False,
+        "note": "AI blueprint validated and saved. No generated code or shell was executed; a reviewed fixed adapter and tests are still required before running.",
+    }
 
 def main() -> None:
     if not TOKEN:
