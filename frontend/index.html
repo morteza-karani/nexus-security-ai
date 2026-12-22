@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <div class="app-shell">
@@ -30,7 +30,6 @@
         <div class="profile"><div class="avatar">N</div><div class="profile-copy"><strong>NEXUS Workspace</strong><small>نسخه آزمایشی رابط کاربری</small></div><span class="dots">•••</span></div>
       </div>
     </aside>
-
     <main class="main-panel">
       <header class="topbar">
         <div class="top-left">
@@ -40,7 +39,6 @@
         </div>
         <div class="top-right"><span class="mode-label"><i></i> محیط امن</span><button class="icon-btn" id="aboutBtn" aria-label="درباره">ⓘ</button></div>
       </header>
-
       <section class="chat-area" id="chatArea">
         <div class="welcome" id="welcome">
           <div class="orb-wrap"><div class="orb"><div class="orb-core"></div><span class="orbit orbit-one"></span><span class="orbit orbit-two"></span></div></div>
@@ -56,12 +54,11 @@
         </div>
         <div class="messages" id="messages" aria-live="polite"></div>
       </section>
-
       <footer class="composer-wrap">
         <div class="composer" id="composer">
           <textarea id="messageInput" rows="1" placeholder="پیامت را برای NEXUS بنویس..." aria-label="متن پیام"></textarea>
           <div class="composer-tools">
-            <div class="composer-hint"><span class="spark">✳</span> پاسخ‌ها پس از اتصال مدل فعال می‌شوند</div>
+            <div class="composer-hint"><span class="spark">✳</span> در حال بررسی اتصال مدل...</div>
             <div class="composer-actions"><button class="tool-btn" id="attachBtn" title="پیوست (به‌زودی)" aria-label="پیوست">＋</button><button class="send-btn" id="sendBtn" aria-label="ارسال پیام">↑</button></div>
           </div>
         </div>
@@ -70,6 +67,6 @@
     </main>
   </div>
   <div class="toast" id="toast" role="status"></div>
-  <script src="./app.js"></script>
+  <script src="/app.js"></script>
 </body>
 </html>
