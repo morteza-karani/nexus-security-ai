@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from nexus.api import _AGENT_MAX_QUEUE, _agent_jobs, _agent_pending, _public_dns_check
- 
+from nexus.hackerone_api import assert_eligible_host
 router = APIRouter()
 _dispatch_last_run: dict[str, float] = {}
 
@@ -56,7 +56,6 @@ async def dispatch_agent_job(payload: AgentDispatchRequest, request: Request) ->
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
     await _public_dns_check(host)
     if payload.program_handle:
-        from nexus.hackerone_api import assert_eligible_host
         await assert_eligible_host(payload.program_handle, host)
 
     client_ip = request.client.host if request.client else "unknown"
