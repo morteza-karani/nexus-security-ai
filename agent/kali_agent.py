@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import time
 import urllib.error
 import urllib.parse
@@ -83,6 +84,34 @@ def run_http_headers(target: str) -> dict:
         response.close()
 
 
+def run_passive_recon(target: str) -> dict:
+    """Run a tiny, fixed DNS metadata query set; no scanning or arbitrary arguments."""
+    parsed = urllib.parse.urlparse(target)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if parsed.scheme != "https" or not host or host not in ALLOWED:
+        raise ValueError("Target is not an allowed HTTPS host.")
+    if parsed.username or parsed.password or parsed.port not in (None, 443) or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+        raise ValueError("Only the HTTPS origin is permitted.")
+    dig = shutil.which("dig")
+    if not dig:
+        raise RuntimeError("The dig utility is not installed on Kali.")
+    records = []
+    for record_type in ("A", "AAAA", "MX", "NS", "TXT"):
+        try:
+            completed = subprocess.run(
+                [dig, "+time=3", "+tries=1", "+noall", "+answer", host, record_type],
+                capture_output=True, text=True, timeout=6, check=False,
+            )
+            records.append({
+                "record_type": record_type,
+                "output": (completed.stdout or "")[:2000],
+                "returncode": completed.returncode,
+            })
+        except subprocess.TimeoutExpired:
+            records.append({"record_type": record_type, "output": "query timed out", "returncode": 124})
+    return {"records": records}
+
+
 def main() -> None:
     if not TOKEN:
         raise SystemExit("Set NEXUS_AGENT_TOKEN before starting the agent.")
@@ -105,6 +134,8 @@ def main() -> None:
                     result = discover_tools()
                 elif tool == "http_headers":
                     result = run_http_headers(job["target"])
+                elif tool == "passive_recon":
+                    result = run_passive_recon(job["target"])
                 else:
                     raise ValueError("Unsupported tool.")
             except Exception as exc:
