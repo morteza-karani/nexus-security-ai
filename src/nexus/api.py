@@ -308,7 +308,7 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
         "target": host,
         "authorization_confirmed": True,
         "resolved_public_ips": addresses,
-        "checks_performed": ["DNS public-address validation", "HTTPS/TLS certificate verification", "HTTP response headers", "CORS Origin handling", "OPTIONS preflight", "login cookie and cache directives"],
+        "checks_performed": ["DNS public-address validation", "HTTPS/TLS certificate verification", "HTTP response headers", "CORS Origin handling", "OPTIONS preflight", "login cookie and cache directives", "security.txt disclosure metadata", "robots.txt and sitemap availability"],
         "observations": observations,
         "findings": final_findings,
         "risk_summary": risk_summary,
