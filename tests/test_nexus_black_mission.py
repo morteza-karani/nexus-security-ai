@@ -9,7 +9,6 @@ def test_nexus_black_mission_report_contains_plan_and_timing(monkeypatch):
     monkeypatch.setattr(kali_agent, "run_http_headers", lambda *args: {"status_code": 200, "headers": {}})
     monkeypatch.setattr(kali_agent, "run_live_surface_assessment", lambda *args: {"results": []})
     monkeypatch.setattr(kali_agent, "run_active_validation", lambda *args: {"classification": "test", "observations": [], "security_findings": [], "network_requests_made": 0})
-    monkeypatch.setattr(kali_agent, "run_active_validation", lambda *args: {"classification": "test", "observations": [], "security_findings": [], "network_requests_made": 0})
 
     report = kali_agent.run_autonomous_assessment(
         "https://authorized.example/",
@@ -44,6 +43,7 @@ def test_nexus_black_mission_continues_and_marks_partial_failure(monkeypatch):
 
     monkeypatch.setattr(kali_agent, "run_http_headers", fail_headers)
     monkeypatch.setattr(kali_agent, "run_live_surface_assessment", lambda *args: {"results": []})
+    monkeypatch.setattr(kali_agent, "run_active_validation", lambda *args: {"classification": "test", "observations": [], "security_findings": [], "network_requests_made": 0})
 
     report = kali_agent.run_autonomous_assessment(
         "https://authorized.example/",
