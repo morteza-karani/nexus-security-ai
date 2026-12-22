@@ -1,0 +1,37 @@
+# NEXUS Kali Agent Bridge (MVP)
+
+This bridge uses outbound HTTPS polling; Kali needs no inbound port. It does **not** execute shell commands or model-generated commands.
+
+## Server configuration
+
+Set `NEXUS_AGENT_TOKEN` on the NEXUS Render web service to a long random secret (at least 32 characters), then deploy. Keep it private.
+
+## Kali setup
+
+Copy `agent/kali_agent.py` to Kali. Set these environment variables in the Kali terminal:
+
+```bash
+export NEXUS_API_URL="https://nexus-security-ai-cqwz.onrender.com"
+export NEXUS_AGENT_TOKEN="YOUR_SECRET"
+export NEXUS_AGENT_ALLOWED_TARGETS="app.heavendesigns.in"
+python3 kali_agent.py
+```
+
+The token must match the Render environment variable. Do not commit it or paste it into public logs.
+
+## Queue a job
+
+A job can only request `http_headers`, only for an exact hostname in `NEXUS_ALLOWED_TARGETS`, and requires explicit authorization confirmation:
+
+```bash
+curl -sS -X POST "$NEXUS_API_URL/api/agent/jobs" \
+  -H "Authorization: Bearer $NEXUS_AGENT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"target":"app.heavendesigns.in","tool":"http_headers","authorization_confirmed":true}'
+```
+
+The agent performs one HTTPS GET to the origin, does not follow redirects, does not read or return response bodies, and sends bounded response headers back.
+
+## MVP limitations
+
+The queue is in memory and is lost on service restart/redeploy; use one NEXUS web instance for this MVP. Do not treat this as a durable job system. Only one fixed low-impact tool is implemented. No arbitrary shell, crawling, exploitation, credential handling, or out-of-scope targets.
