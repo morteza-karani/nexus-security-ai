@@ -157,7 +157,7 @@ def discover_packages() -> dict:
     if not query:
         raise RuntimeError("dpkg-query is not available on this Kali system.")
     completed = subprocess.run(
-        [query, "-W", "-f=${binary:Package}\\t${Version}\\n"],
+        [query, "-W", "-f=${binary:Package}\\t${Version}\n"],
         capture_output=True, text=True, timeout=30, check=False,
     )
     if completed.returncode != 0:
@@ -412,7 +412,7 @@ def run_lab_exercise(exercise: str) -> dict:
                     "source": "program_stdin_only",
                     "text": value,
                 }
-                stream.write(json.dumps(event, ensure_ascii=False) + "\\n")
+                stream.write(json.dumps(event, ensure_ascii=False) + "\n")
         rows = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
         passed = len(rows) == 2 and all(row.get("source") == "program_stdin_only" for row in rows)
         checks.append({"name": "terminal_input_recording", "passed": passed, "details": "Only two synthetic sample lines were recorded; no keyboard hooks were used."})
@@ -422,9 +422,9 @@ def run_lab_exercise(exercise: str) -> dict:
         marker = run_dir / "trojan-simulation" / "test.exe"
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text(
-            "NEXUS DEFENSIVE LAB SIMULATION\\n"
-            "This is a plain-text marker, NOT a Windows executable.\\n"
-            "No payload was run and no system changes were made.\\n",
+            "NEXUS DEFENSIVE LAB SIMULATION\n"
+            "This is a plain-text marker, NOT a Windows executable.\n"
+            "No payload was run and no system changes were made.\n",
             encoding="utf-8",
         )
         marker_text = marker.read_text(encoding="utf-8")
@@ -443,7 +443,7 @@ def run_lab_exercise(exercise: str) -> dict:
         "all_checks_passed": all(item["passed"] for item in checks), "safety": safety,
     }
     report_path = run_dir / "report.json"
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return {
         "run_id": run_id, "exercise": exercise,
         "all_checks_passed": report["all_checks_passed"],
