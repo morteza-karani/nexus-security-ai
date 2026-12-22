@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101114">
+  <meta name="description" content="NEXUS — دستیار هوشمند امنیت سایبری">
+  <title>NEXUS — دستیار امنیت سایبری</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand-row">
+        <div class="brand-mark"><span></span><span></span><span></span></div>
+        <div class="brand-name">NEXUS<span>SECURITY AI</span></div>
+        <button class="icon-btn close-sidebar" id="closeSidebar" aria-label="بستن منو">×</button>
+      </div>
+      <button class="new-chat" id="newChat"><span>＋</span> گفتگوی جدید</button>
+      <div class="side-label">فضای کاری</div>
+      <button class="nav-item active"><span class="nav-icon">◈</span> دستیار هوشمند</button>
+      <button class="nav-item" id="agentsNav"><span class="nav-icon">⌘</span> عامل‌های تخصصی</button>
+      <div class="side-label history-label">گفتگوهای اخیر</div>
+      <div class="history-list" id="historyList"><div class="empty-history">هنوز گفتگویی ندارید</div></div>
+      <div class="sidebar-bottom">
+        <div class="security-note"><span class="shield">⬡</span><div><strong>امنیت در اولویت</strong><small>بررسی فقط در محدوده مجاز</small></div></div>
+        <div class="profile"><div class="avatar">N</div><div class="profile-copy"><strong>NEXUS Workspace</strong><small>نسخه آزمایشی رابط کاربری</small></div><span class="dots">•••</span></div>
+      </div>
+    </aside>
+
+    <main class="main-panel">
+      <header class="topbar">
+        <div class="top-left">
+          <button class="icon-btn menu-btn" id="openSidebar" aria-label="باز کردن منو">☰</button>
+          <div class="mobile-brand">NEXUS <span>AI</span></div>
+          <div class="model-picker"><span class="status-dot"></span> NEXUS Assistant <span class="chevron">⌄</span></div>
+        </div>
+        <div class="top-right"><span class="mode-label"><i></i> محیط امن</span><button class="icon-btn" id="aboutBtn" aria-label="درباره">ⓘ</button></div>
+      </header>
+
+      <section class="chat-area" id="chatArea">
+        <div class="welcome" id="welcome">
+          <div class="orb-wrap"><div class="orb"><div class="orb-core"></div><span class="orbit orbit-one"></span><span class="orbit orbit-two"></span></div></div>
+          <div class="eyebrow"><span></span> نسل جدید دستیار امنیت سایبری</div>
+          <h1>سلام، آماده‌ای<br><em>هوشمندانه</em> بررسی کنیم؟</h1>
+          <p class="welcome-copy">من NEXUS هستم؛ فضای کاری تو برای تحلیل امنیت، بررسی آسیب‌پذیری‌ها و مستندسازی یافته‌ها.</p>
+          <div class="suggestions">
+            <button class="suggestion" data-prompt="برای شروع یک ارزیابی امنیتی مجاز، چه اطلاعاتی لازم است؟"><span class="suggestion-icon">⌁</span><span><b>شروع ارزیابی امنیتی</b><small>آماده‌سازی یک بررسی مجاز</small></span><span class="arrow">←</span></button>
+            <button class="suggestion" data-prompt="محدوده مجاز یک برنامه باگ‌بانتی را چطور بررسی کنم؟"><span class="suggestion-icon">◎</span><span><b>تحلیل محدوده باگ‌بانتی</b><small>بررسی Scope و قوانین برنامه</small></span><span class="arrow">←</span></button>
+            <button class="suggestion" data-prompt="این گزارش آسیب‌پذیری را چطور ساختاردهی کنم؟"><span class="suggestion-icon">⌗</span><span><b>ساخت گزارش آسیب‌پذیری</b><small>شواهد، شدت و راهکار اصلاح</small></span><span class="arrow">←</span></button>
+            <button class="suggestion" data-prompt="تفاوت XSS و تزریق SQL را با مثال امن توضیح بده."><span class="suggestion-icon">⟡</span><span><b>یادگیری و تحلیل فنی</b><small>مفاهیم امنیتی با مثال امن</small></span><span class="arrow">←</span></button>
+          </div>
+        </div>
+        <div class="messages" id="messages" aria-live="polite"></div>
+      </section>
+
+      <footer class="composer-wrap">
+        <div class="composer" id="composer">
+          <textarea id="messageInput" rows="1" placeholder="پیامت را برای NEXUS بنویس..." aria-label="متن پیام"></textarea>
+          <div class="composer-tools">
+            <div class="composer-hint"><span class="spark">✳</span> پاسخ‌ها پس از اتصال مدل فعال می‌شوند</div>
+            <div class="composer-actions"><button class="tool-btn" id="attachBtn" title="پیوست (به‌زودی)" aria-label="پیوست">＋</button><button class="send-btn" id="sendBtn" aria-label="ارسال پیام">↑</button></div>
+          </div>
+        </div>
+        <p class="disclaimer">NEXUS ممکن است اشتباه کند. پیش از هر اقدام امنیتی، مجوز و محدوده هدف را بررسی کن.</p>
+      </footer>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="./app.js"></script>
+</body>
+</html>
