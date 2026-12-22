@@ -371,7 +371,7 @@ _AGENT_MAX_QUEUE = 50
 
 class AgentJobRequest(BaseModel):
     target: str = Field(min_length=3, max_length=253)
-    tool: Literal["http_headers", "tool_inventory"] = "http_headers"
+    tool: Literal["http_headers", "tool_inventory", "passive_recon"] = "http_headers"
     authorization_confirmed: bool
 
 
@@ -453,8 +453,21 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
                         "name": str(item.get("name", ""))[:80],
                         "category": str(item.get("category", "other"))[:40],
                         "installed": bool(item.get("installed", False)),
+                        "adapter": str(item.get("adapter", "inventory_only"))[:40],
                     })
         safe_result = {"inventory": safe_items, "detected_count": sum(1 for item in safe_items if item["installed"])}
+    elif job["tool"] == "passive_recon":
+        records = safe_result.get("records", [])
+        safe_records = []
+        if isinstance(records, list):
+            for item in records[:8]:
+                if isinstance(item, dict):
+                    safe_records.append({
+                        "record_type": str(item.get("record_type", ""))[:8],
+                        "output": str(item.get("output", ""))[:2000],
+                        "returncode": int(item.get("returncode", 1)),
+                    })
+        safe_result = {"records": safe_records, "error": str(safe_result.get("error", ""))[:300] or None}
     job.update({"status": payload.status, "result": safe_result})
     return {"accepted": True, "job_id": payload.job_id, "status": job["status"]}
 
