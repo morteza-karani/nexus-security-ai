@@ -234,6 +234,44 @@ function parseLabRequest(message) {
   return { exercise: requested === "input-recorder" ? "input_recorder" : requested === "trojan-sim" ? "trojan_sim" : "all" };
 }
 
+function parseAutonomousAssessmentIntent(message) {
+  const asksForAssessment = /تست\\s*نفوذ|پنتست|ارزیابی\\s+امنیتی\\s+زنده|اسکن\\s+امنیتی\\s+زنده|penetration\\s*test|pentest|autonomous\\s+assessment/i.test(message);
+  const asksToAct = /می.?خواهم|می.?خوام|اجرا|انجام|شروع|بررسی|اسکن|تست\\s+کن|run|start|scan|test/i.test(message);
+  return asksForAssessment && asksToAct;
+}
+
+function extractAssessmentTarget(message) {
+  const explicitUrl = message.match(/https:\\/\\/[a-z0-9.-]+(?::443)?\\/?/i);
+  if (explicitUrl) return explicitUrl[0];
+  const bareDomain = message.match(/(?:^|[\\s(])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,})(?=$|[\\s),.!؟])/i);
+  return bareDomain ? "https://" + bareDomain[1] + "/" : "";
+}
+
+async function runAutonomousAssessmentFromChat(message) {
+  const suppliedTarget = extractAssessmentTarget(message);
+  if (suppliedTarget) targetInput.value = suppliedTarget;
+  const target = targetInput.value.trim();
+  welcome.hidden = true;
+  if (!target) {
+    conversation.push({ role: "user", content: message });
+    addMessage(message, "user");
+    const reply = "برای اجرای مأموریت خودکار، ابتدا دامنه دقیق HTTPS را در کادر «آدرس هدف» وارد کن و مجوز مالک/برنامه را تأیید کن. سپس همین درخواست را در چت بفرست؛ من آن را به Kali Agent می‌سپارم.";
+    conversation.push({ role: "assistant", content: reply });
+    addMessage(reply, "assistant");
+    return;
+  }
+  if (!authorizationCheck.checked) {
+    conversation.push({ role: "user", content: message });
+    addMessage(message, "user");
+    const reply = "دامنه هدف ثبت شد: " + target + "\\nبرای شروع اجرای زنده، فقط اگر مالک سامانه هستی یا مجوز صریح داری، تیک تأیید مجوز کنار آدرس هدف را فعال کن و همین درخواست را دوباره بفرست.";
+    conversation.push({ role: "assistant", content: reply });
+    addMessage(reply, "assistant");
+    authorizationCheck.focus();
+    return;
+  }
+  await runKaliJob("autonomous_assessment", "اجرای مأموریت خودکار NEXUS-BLACK", message);
+}
+
 async function runLabRequest(message, request) {
   if (busy) return;
   welcome.hidden = true;
@@ -364,6 +402,12 @@ async function runToolBuilderRequest(message, request) {
 async function sendMessage() {
   const value = input.value.trim();
   if (!value || busy) return;
+  if (parseAutonomousAssessmentIntent(value)) {
+    input.value = '';
+    resizeInput();
+    await runAutonomousAssessmentFromChat(value);
+    return;
+  }
   const labRequest = parseLabRequest(value);
   if (labRequest) { input.value = ''; resizeInput(); await runLabRequest(value, labRequest); return; }
   const buildRequest = parseToolBuildRequest(value);
@@ -483,7 +527,7 @@ async function runAssessment() {
   }
 }
 
-async function runKaliJob(tool, label) {
+async function runKaliJob(tool, label, chatMessage = null) {
   if (busy) return;
   if (!authorizationCheck.checked) {
     notify('ابتدا مجوز و مالکیت هدف را تأیید کن.');
@@ -501,8 +545,10 @@ async function runKaliJob(tool, label) {
   busy = true;
   const buttons = ['kaliInventoryBtn', 'kaliDnsBtn', 'kaliInventoryQuickBtn', 'kaliDnsQuickBtn', 'kaliPackagesQuickBtn', 'kaliLiveQuickBtn'].map(id => document.getElementById(id)).filter(Boolean);
   buttons.forEach(button => { button.disabled = true; });
-  addMessage(label + ' برای ' + target, 'user');
-  const pending = addMessage('درخواست به Kali Agent ارسال می‌شود…', 'assistant');
+  const userText = chatMessage || (label + ' برای ' + target);
+  conversation.push({ role: 'user', content: userText });
+  addMessage(userText, 'user');
+  const pending = addMessage('NEXUS-BLACK مأموریت را برنامه‌ریزی کرده؛ درخواست به Kali Agent ارسال می‌شود…', 'assistant');
 
   try {
     const response = await fetch('/api/agent/dispatch', {
@@ -575,7 +621,7 @@ async function runKaliJob(tool, label) {
           } catch (assessmentError) {
             pending.bubble.textContent += '\n\nبررسی تکمیلی وب در دسترس نبود: ' + (assessmentError.message || 'خطا');
           }
-          const analysisPrompt = 'شواهد زیر از اجرای واقعی ابزارهای NEXUS روی هدفی که اپراتور مجاز اعلام کرده جمع شده‌اند. به فارسی تحلیل کن؛ مشاهدات قطعی را از فرضیه جدا کن، false positive را مشخص کن، برای هر مورد شواهد و شدت و راهکار اصلاح و retest بده. هیچ تستی را که در شواهد نیست انجام‌شده ادعا نکن. دسته‌های بررسی‌نشده OWASP را صریحاً not assessed اعلام کن.\n\n' +
+          const analysisPrompt = 'درخواست اصلی اپراتور: ' + (chatMessage || label) + '\\nشواهد زیر از اجرای واقعی ابزارهای NEXUS روی هدفی که اپراتور مجاز اعلام کرده جمع شده‌اند. به فارسی تحلیل کن؛ مشاهدات قطعی را از فرضیه جدا کن، false positive را مشخص کن، برای هر مورد شواهد و شدت و راهکار اصلاح و retest بده. هیچ تستی را که در شواهد نیست انجام‌شده ادعا نکن. دسته‌های بررسی‌نشده OWASP را صریحاً not assessed اعلام کن.\\n\\n' +
             JSON.stringify({ kali_assessment: result, web_assessment: webEvidence });
           const analysisResponse = await fetch('/api/chat', {
             method: 'POST',
@@ -585,6 +631,7 @@ async function runKaliJob(tool, label) {
           const analysisData = await analysisResponse.json();
           if (!analysisResponse.ok) throw new Error(analysisData.detail?.message || analysisData.detail || 'مدل نتوانست شواهد را تحلیل کند.');
           addMessage(analysisData.reply, 'assistant');
+          conversation.push({ role: 'assistant', content: analysisData.reply });
         } else if (tool === 'live_surface_assessment') {
           const checks = Array.isArray(result.results) ? result.results : [];
           pending.bubble.textContent = 'گزارش ارزیابی زنده Kali برای ' + (result.target || job.target) + '\n\n' +
