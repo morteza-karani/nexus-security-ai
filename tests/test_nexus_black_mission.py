@@ -18,7 +18,7 @@ def test_nexus_black_mission_report_contains_plan_and_timing(monkeypatch):
     assert report["agent"] == "NEXUS-BLACK"
     assert report["mission_status"] == "completed"
     assert report["target"] == "authorized.example"
-    assert report["completed_stages"] == report["total_stages"] == 4
+    assert report["completed_stages"] == report["total_stages"] == 5
     assert len(report["mission_id"]) >= 20
     assert report["duration_seconds"] >= 0
     assert [stage["stage"] for stage in report["stages"]] == [
@@ -26,6 +26,7 @@ def test_nexus_black_mission_report_contains_plan_and_timing(monkeypatch):
         "http_headers",
         "http_security_posture",
         "live_surface",
+        "surface_triage",
     ]
     assert all(stage["status"] == "completed" for stage in report["stages"])
     assert all(stage["duration_seconds"] >= 0 for stage in report["stages"])
@@ -48,12 +49,13 @@ def test_nexus_black_mission_continues_and_marks_partial_failure(monkeypatch):
     )
 
     assert report["mission_status"] == "partial"
-    assert report["completed_stages"] == 2
-    assert report["total_stages"] == 4
+    assert report["completed_stages"] == 3
+    assert report["total_stages"] == 5
     assert report["stages"][1]["status"] == "failed"
     assert "synthetic test failure" in report["stages"][1]["error"]
     assert report["stages"][2]["status"] == "skipped"
     assert report["stages"][3]["status"] == "completed"
+    assert report["stages"][4]["status"] == "completed"
 
 
 
@@ -96,6 +98,26 @@ def test_planner_stops_active_surface_checks_after_rate_limit(monkeypatch):
     )
 
     assert report["mission_status"] == "partial"
-    assert report["stages"][-1]["stage"] == "live_surface"
+    assert report["stages"][-2]["stage"] == "live_surface"
+    assert report["stages"][-2]["status"] == "skipped"
+    assert report["stages"][-1]["stage"] == "surface_triage"
     assert report["stages"][-1]["status"] == "skipped"
     assert any(item["decision"] == "stop_active_checks" for item in report["next_step_decisions"])
+
+
+
+def test_surface_triage_extracts_candidates_without_claiming_confirmed_vulnerabilities():
+    report = kali_agent.analyze_live_surface_evidence({
+        "results": [
+            {"tool": "nmap_tcp_top100", "output": "443/tcp open https nginx 1.18.0\n22/tcp open ssh OpenSSH 8.0"},
+            {"tool": "sslscan_tls", "output": "TLS 1.0 enabled\nRC4 cipher accepted"},
+            {"tool": "whatweb_fingerprint", "output": "nginx[1.18.0]"},
+        ]
+    })
+
+    assert report["network_requests_made"] == 0
+    assert report["confirmed_vulnerability_count"] == 0
+    assert any(item["type"] == "attack_surface" for item in report["security_findings"])
+    assert any("TLS 1.0" in item["title"] for item in report["security_findings"])
+    assert any("RC4" in item["title"] for item in report["security_findings"])
+    assert all(item["validation_required"] for item in report["security_findings"])

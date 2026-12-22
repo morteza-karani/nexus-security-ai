@@ -356,6 +356,68 @@ def analyze_http_security_posture(header_evidence: dict) -> dict:
     }
 
 
+
+def analyze_live_surface_evidence(surface_evidence: dict) -> dict:
+    """Extract conservative security candidates from existing tool output; perform no network activity."""
+    if not isinstance(surface_evidence, dict):
+        raise ValueError("Live surface evidence must be an object.")
+    results = surface_evidence.get("results") or []
+    if not isinstance(results, list):
+        raise ValueError("Live surface results are malformed.")
+    observations = []
+    security_findings = []
+    for item in results[:8]:
+        if not isinstance(item, dict):
+            continue
+        tool = str(item.get("tool", ""))[:80]
+        output = str(item.get("output", ""))[:12000]
+        if tool == "nmap_tcp_top100":
+            for match in re.finditer(r"(?m)^\s*(\d{1,5})/tcp\s+open\s+([^\s]+)(?:\s+(.*))?$", output):
+                port, service, detail = match.groups()
+                observations.append({
+                    "type": "exposed_service", "port": int(port),
+                    "service": service[:80], "detail": (detail or "")[:160],
+                })
+                security_findings.append({
+                    "type": "attack_surface", "title": f"TCP service exposed on port {port}",
+                    "severity": "info", "confidence": "high",
+                    "evidence": f"Nmap reported {port}/tcp open ({service}); {(detail or 'service fingerprint unavailable')[:180]}",
+                    "interpretation": "An exposed service is attack-surface information, not proof of a vulnerability. Confirm business need, access restrictions, and patch level.",
+                    "validation_required": True,
+                })
+        elif tool == "sslscan_tls":
+            tls_patterns = (
+                (r"(?i)\bTLSv?1\.0\b|\bTLS 1\.0\b", "Legacy TLS 1.0 appears supported", "medium"),
+                (r"(?i)\bTLSv?1\.1\b|\bTLS 1\.1\b", "Legacy TLS 1.1 appears supported", "low"),
+                (r"(?i)\bSSLv?3\b", "SSLv3 appears supported", "high"),
+                (r"(?i)\bRC4\b", "RC4 cipher appears in TLS scan output", "high"),
+                (r"(?i)\b3DES\b|\bDES-CBC3\b", "3DES cipher appears in TLS scan output", "medium"),
+                (r"(?i)certificate.*\bexpired\b|\bexpired certificate\b", "TLS certificate may be expired", "medium"),
+            )
+            for pattern, title, severity in tls_patterns:
+                if re.search(pattern, output):
+                    security_findings.append({
+                        "type": "configuration_candidate", "title": title,
+                        "severity": severity, "confidence": "medium",
+                        "evidence": f"Matched {pattern} in sslscan output.",
+                        "interpretation": "Treat as a candidate configuration issue; confirm against the full scanner output and current client compatibility requirements.",
+                        "validation_required": True,
+                    })
+        elif tool == "whatweb_fingerprint" and output.strip():
+            observations.append({
+                "type": "technology_fingerprint",
+                "detail": output[:500],
+            })
+    return {
+        "classification": "safe_surface_candidate_triage",
+        "observations": observations[:30],
+        "security_findings": security_findings[:30],
+        "confirmed_vulnerability_count": 0,
+        "network_requests_made": 0,
+        "note": "Candidates are derived only from already-collected Nmap/SSLScan/WhatWeb output. They are not confirmed vulnerabilities; no exploit or additional request was performed.",
+    }
+
+
 def select_next_assessment_stage(stages: list[dict], pending: list[dict]) -> tuple[dict | None, str]:
     """Choose the next bounded stage from evidence and safety stop conditions."""
     if not pending:
@@ -371,6 +433,11 @@ def select_next_assessment_stage(stages: list[dict], pending: list[dict]) -> tup
         if status_code in (429, 503):
             pending.pop(0)
             return {"stage": "live_surface", "purpose": "Run bounded TCP/TLS/web fingerprint checks."}, f"Skipped active surface checks because the target returned HTTP {status_code}; respecting rate/service protection."
+    if pending[0]["stage"] == "surface_triage":
+        surface = completed_by_name.get("live_surface")
+        if not surface or surface.get("status") != "completed":
+            pending.pop(0)
+            return {"stage": "surface_triage", "purpose": "Analyze existing live surface tool evidence."}, "Skipped surface triage because live surface evidence was unavailable."
     return pending.pop(0), "Selected the next eligible fixed-scope stage using current mission evidence."
 
 
@@ -385,6 +452,7 @@ def run_autonomous_assessment(target: str, scope_host: str, authorization_confir
         {"stage": "http_headers", "purpose": "Inspect HTTP response headers without submitting data."},
         {"stage": "http_security_posture", "purpose": "Derive evidence-backed HTTP hardening observations from captured headers; no extra requests."},
         {"stage": "live_surface", "purpose": "Run bounded TCP/TLS/web fingerprint checks and HEAD-only exposure metadata checks."},
+        {"stage": "surface_triage", "purpose": "Extract vulnerability candidates from existing tool output without additional network activity."},
     ]
     runners = {
         "dns_recon": run_passive_recon,
@@ -406,7 +474,7 @@ def run_autonomous_assessment(target: str, scope_host: str, authorization_confir
             })
             decisions.append({"after_stage": "http_headers", "decision": "skip_http_security_posture", "reason": decision})
             continue
-        if name == "live_surface" and decision.startswith("Skipped"):
+        if name in {"live_surface", "surface_triage"} and decision.startswith("Skipped"):
             stages.append({
                 "stage": name, "purpose": item["purpose"], "status": "skipped",
                 "duration_seconds": 0, "error": decision,
@@ -418,6 +486,9 @@ def run_autonomous_assessment(target: str, scope_host: str, authorization_confir
             if name == "http_security_posture":
                 previous = next((stage for stage in stages if stage["stage"] == "http_headers"), None)
                 evidence = analyze_http_security_posture(previous["evidence"])
+            elif name == "surface_triage":
+                previous = next((stage for stage in stages if stage["stage"] == "live_surface"), None)
+                evidence = analyze_live_surface_evidence(previous["evidence"])
             else:
                 evidence = runners[name](target, scope_host, authorization_confirmed)
             stages.append({
