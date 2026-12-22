@@ -13,11 +13,14 @@ import os
 import socket
 import ssl
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urlparse
 
-DEFAULT_PORTS = (21, 22, 25, 53, 80, 110, 143, 443, 465, 587, 993, 995,
-                 1433, 1521, 2049, 2375, 3000, 3306, 3389, 5000, 5432,
-                 5601, 5900, 6379, 8000, 8080, 8443, 9000, 9200, 27017)
+FULL_TCP_PORTS = range(1, 65536)
+MAX_WORKERS = 128
+CONNECT_TIMEOUT = 0.45
+MAX_SCAN_SECONDS = 900
+BATCH_SIZE = 2048
 PORT_NAMES = {
     21: "ftp", 22: "ssh", 25: "smtp", 53: "dns", 80: "http", 110: "pop3",
     143: "imap", 443: "https", 465: "smtps", 587: "submission", 993: "imaps",
@@ -28,7 +31,6 @@ PORT_NAMES = {
     9200: "elasticsearch", 27017: "mongodb",
 }
 TIMEOUT = 1.0
-MAX_OPEN_PORTS = 32
 
 
 def _allowed_hosts() -> set[str]:
@@ -45,7 +47,44 @@ def _resolve_public(host: str) -> list[str]:
     parsed = [ipaddress.ip_address(item) for item in answers]
     if any(not (ip.is_global and not ip.is_multicast and not ip.is_unspecified) for ip in parsed):
         raise ValueError("Private, local, reserved, or mixed public/private DNS answers are not permitted.")
+    if len(parsed) > 8:
+        raise ValueError("More than 8 public DNS addresses; narrow the authorized target before scanning.")
     return [str(ip) for ip in parsed]
+
+
+def _probe_tcp(ip: str, port: int) -> bool:
+    try:
+        with socket.create_connection((ip, port), timeout=CONNECT_TIMEOUT):
+            return True
+    except (OSError, TimeoutError):
+        return False
+
+
+def _scan_all_tcp_ports(ips: list[str]) -> tuple[list[dict], int, bool]:
+    """Check TCP ports 1-65535 on validated public IPs, with bounded concurrency/time."""
+    found = []
+    checked = 0
+    deadline = time.monotonic() + MAX_SCAN_SECONDS
+    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
+        for ip in ips:
+            for start in range(1, 65536, BATCH_SIZE):
+                if time.monotonic() >= deadline:
+                    return found, checked, False
+                batch = range(start, min(start + BATCH_SIZE, 65536))
+                futures = {pool.submit(_probe_tcp, ip, port): port for port in batch}
+                for future in as_completed(futures):
+                    checked += 1
+                    try:
+                        is_open = future.result()
+                    except Exception:
+                        is_open = False
+                    if is_open:
+                        port = futures[future]
+                        found.append({"ip": ip, "port": port,
+                                      "service_hint": PORT_NAMES.get(port, "unknown"),
+                                      "state": "open"})
+    found.sort(key=lambda item: (item["ip"], item["port"]))
+    return found, checked, True
 
 
 def _tls_metadata(host: str) -> dict:
@@ -102,26 +141,19 @@ def run_discovery(target: str) -> dict:
     if host not in _allowed_hosts():
         raise ValueError("Target is not an exact allowlisted hostname.")
     ips = _resolve_public(host)
-    ports = []
     started = time.monotonic()
-    for port in DEFAULT_PORTS:
-        try:
-            with socket.create_connection((host, port), timeout=TIMEOUT):
-                ports.append({"port": port, "service_hint": PORT_NAMES[port], "state": "open"})
-        except (OSError, TimeoutError):
-            continue
-        if len(ports) >= MAX_OPEN_PORTS:
-            break
+    ports, ports_checked, scan_complete = _scan_all_tcp_ports(ips)
     tls = None
     tls_error = None
-    if 443 in [p["port"] for p in ports]:
+    if any(p["port"] == 443 for p in ports):
         try:
             tls = _tls_metadata(host)
         except (OSError, ssl.SSLError, ValueError) as exc:
             tls_error = str(exc)[:240]
     web = []
+    open_port_numbers = {p["port"] for p in ports}
     for port in (80, 443, 8000, 8080, 8443, 9000):
-        if port not in [p["port"] for p in ports]:
+        if port not in open_port_numbers:
             continue
         try:
             web.append({"port": port, **_http_headers(host, port)})
@@ -144,12 +176,13 @@ def run_discovery(target: str) -> dict:
         "target": host,
         "resolved_public_ips": ips,
         "open_ports": ports,
+        "port_scan": {"protocol": "TCP", "range": "1-65535", "ports_checked": ports_checked, "complete": scan_complete, "workers": MAX_WORKERS, "connect_timeout_seconds": CONNECT_TIMEOUT, "max_duration_seconds": MAX_SCAN_SECONDS},
         "tls": tls,
         "tls_error": tls_error,
         "http_metadata": web,
         "observations": observations,
         "duration_seconds": round(time.monotonic() - started, 2),
-        "scope": "exact allowlisted public hostname; fixed sequential TCP connects and read-only HTTP/TLS metadata",
+        "scope": "exact allowlisted public hostname; full TCP port range with bounded concurrency and read-only HTTP/TLS metadata",
         "safety": {"exploit_payloads": False, "credential_attempts": False,
                    "brute_force": False, "redirects_followed": False,
                    "response_bodies_saved": False, "state_changes": False},
