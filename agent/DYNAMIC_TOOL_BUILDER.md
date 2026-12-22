@@ -14,7 +14,7 @@ The model returns a declarative JSON workflow, not Python, shell, or executable 
 - `tls_certificate`
 - `tcp_connect` (maximum 32 ports, each 1-1024)
 
-The request must include an HTTPS target that exactly matches `NEXUS_ALLOWED_TARGETS`, and the user must confirm authorization. The blueprint is queued for the connected Kali Agent, validated again on Kali, and saved under `~/.nexus/tool_registry/`.
+The operator supplies an HTTPS target for each request; no fixed `NEXUS_ALLOWED_TARGETS` list is used. Each request requires explicit authorization confirmation, exact target/scope matching, and public-DNS validation on the server and Kali Agent. The blueprint is queued for the connected Kali Agent, validated again on Kali, and saved under `~/.nexus/tool_registry/`.
 
 ## Readiness lifecycle
 
