@@ -125,6 +125,22 @@ async function runAssessment() {
       '\n\nیافته‌ها:\n' + evidenceText +
       '\n\nمحدودیت: ' + data.limitations;
     toolPending.bubble.textContent = toolText;
+    const exportBtn = document.createElement('button');
+    exportBtn.type = 'button';
+    exportBtn.className = 'report-download';
+    exportBtn.textContent = '↓ دریافت گزارش JSON';
+    exportBtn.addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = 'nexus-assessment-' + data.target + '-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+    });
+    toolPending.item.appendChild(exportBtn);
     const analysisPrompt = 'این داده‌ها مستقیماً توسط ابزار ارزیابی زنده NEXUS جمع‌آوری شده‌اند. آن‌ها را به فارسی تحلیل کن. یافته‌های تأییدشده را از موارد اطلاعاتی جدا کن، شدت و اطمینان را توضیح بده، راهکار اصلاح و روش retest بده. ادعا نکن آزمون‌هایی خارج از فهرست انجام شده‌اند.\n\n' +
       JSON.stringify(data);
     const analysis = await fetch('/api/chat', {
