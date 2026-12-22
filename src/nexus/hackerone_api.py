@@ -89,8 +89,7 @@ def _program(item: dict) -> dict:
 @router.get("/programs")
 async def programs() -> dict:
     """List programs visible to the configured HackerOne API account."""
-    payload = await _get("/hackers/programs", {"page[size]": 100})
-    rows = payload.get("data") or []
+    rows = await _get_all("/hackers/programs", {"page[size]": 100})
     result = [_program(item) for item in rows if isinstance(item, dict)]
     result = [item for item in result if item["handle"]]
     return {"provider": "HackerOne", "count": len(result), "programs": result,
@@ -102,8 +101,7 @@ async def program_scope(handle: str) -> dict:
     """Read structured scope; do not treat free-form URLs as authorization."""
     if not handle or len(handle) > 120 or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for ch in handle):
         raise HTTPException(status_code=400, detail="شناسه برنامه معتبر نیست.")
-    payload = await _get(f"/hackers/programs/{handle}/structured_scopes", {"page[size]": 100})
-    rows = payload.get("data") or []
+    rows = await _get_all(f"/hackers/programs/{handle}/structured_scopes", {"page[size]": 100})
     assets = []
     for item in rows:
         if not isinstance(item, dict):
