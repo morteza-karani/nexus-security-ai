@@ -473,15 +473,15 @@ async def chat(request: ChatRequest) -> dict:
                 detail = exc.response.text[:1200]
             else:
                 detail = str(exc)[:1200]
-            detail = re.sub(r"(?i)(bearer\\s+)[^\\s,;]+", r"\\1[REDACTED]", detail)
-            detail = re.sub(r"(?i)(api[_ -]?key|token|secret)(\\s*[:=]\\s*)[^\\s,;\\"']+", r"\\1\\2[REDACTED]", detail)
+            detail = re.sub(r"(?i)bearer\s+[A-Za-z0-9._-]+", "Bearer [REDACTED]", detail)
+            detail = re.sub(r"(?i)(api[_ -]?key|token|secret)(\s*[:=]\s*)[^\s,;]+", r"\1\2[REDACTED]", detail)
             provider_logger.warning(
                 "Chat provider failed provider=%s model=%s error_type=%s status=%s detail=%s",
                 provider.get("name", "unknown"),
                 provider.get("model", "unknown"),
                 type(exc).__name__,
                 status_code,
-                detail.replace("\\n", " ")[:500],
+                detail.replace("\n", " ")[:500],
             )
             continue
     if isinstance(last_error, httpx.TimeoutException):
