@@ -259,10 +259,10 @@ async function runKaliJob(tool, label) {
         const result = job.result || {};
         if (tool === 'package_inventory') {
           const packages = Array.isArray(result.packages) ? result.packages : [];
-          const preview = packages.slice(0, 100).map(item => item.name + ' — ' + item.version).join('\\n');
-          pending.bubble.textContent = 'فهرست بسته‌های نصب‌شده Kali\\nتعداد کل: ' + (result.installed_package_count ?? packages.length) +
-            '\\nنمایش‌داده‌شده: ' + packages.length + (result.truncated ? '\\nفهرست به ۲۵۰۰ بسته محدود شده است.' : '') +
-            '\\nروش: ' + (result.discovery_method || 'dpkg-query') + '\\n\\n۱۰۰ بسته اول:\\n' + preview;
+          const preview = packages.slice(0, 100).map(item => item.name + ' — ' + item.version).join('\n');
+          pending.bubble.textContent = 'فهرست بسته‌های نصب‌شده Kali\nتعداد کل: ' + (result.installed_package_count ?? packages.length) +
+            '\nنمایش‌داده‌شده: ' + packages.length + (result.truncated ? '\nفهرست به ۲۵۰۰ بسته محدود شده است.' : '') +
+            '\nروش: ' + (result.discovery_method || 'dpkg-query') + '\n\n۱۰۰ بسته اول:\n' + preview;
         } else if (tool === 'tool_inventory') {
           const inventory = Array.isArray(result.inventory) ? result.inventory : [];
           const byCategory = {};
