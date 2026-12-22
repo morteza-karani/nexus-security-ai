@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import os
+import re
 import socket
 import secrets
 import uuid
@@ -18,7 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from nexus.engine import assessment_plan, authorize_exact_host, build_owasp_coverage, finding, score_findings
+from nexus.engine import assessment_plan, build_owasp_coverage, finding, score_findings
 
 app = FastAPI(title="NEXUS Security AI", version="0.7.0")
 app.add_middleware(
@@ -46,7 +47,7 @@ def initialize_nexus_api_database() -> None:
     if os.getenv("DATABASE_URL", "").strip():
         init_api_key_store()
 
-# Minimal in-memory rate limit; the target is additionally restricted by NEXUS_ALLOWED_TARGETS.
+# Minimal in-memory rate limit; each target is supplied and authorized per request.
 _assessment_last_run: dict[str, float] = {}
 
 
@@ -63,14 +64,6 @@ class ChatRequest(BaseModel):
 class AssessmentRequest(BaseModel):
     target: str = Field(min_length=3, max_length=253)
     authorization_confirmed: bool
-
-
-def _allowed_hosts() -> set[str]:
-    return {
-        item.strip().lower().rstrip(".")
-        for item in os.getenv("NEXUS_ALLOWED_TARGETS", "").split(",")
-        if item.strip()
-    }
 
 
 async def _public_dns_check(host: str) -> list[str]:
@@ -155,7 +148,7 @@ async def health() -> dict:
         "model": primary["model"] if primary else None,
         "providers": [{"name": item["name"], "model": item["model"]} for item in providers],
         "fallback_configured": len(providers) > 1,
-        "live_assessment_configured": bool(_allowed_hosts()),
+        "live_assessment_configured": True,
     }
 
 
@@ -169,12 +162,14 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
         raise HTTPException(status_code=400, detail="فقط آدرس HTTPS استاندارد و بدون اطلاعات ورود پذیرفته می‌شود.")
     if parsed.path not in ("", "/", "/login") or parsed.query or parsed.fragment:
         raise HTTPException(status_code=400, detail="در این مرحله فقط دامنه یا مسیر /login پذیرفته می‌شود.")
+    # Scope is supplied per request, not stored as a hard-coded server allowlist.
+    # The user must explicitly attest authorization for this exact host on every run.
     try:
-        in_scope = authorize_exact_host(host, _allowed_hosts())
-    except ValueError:
-        in_scope = False
-    if not in_scope:
-        raise HTTPException(status_code=403, detail="این دامنه در فهرست هدف‌های مجاز NEXUS ثبت نشده است.")
+        host = host.encode("idna").decode("ascii")
+    except UnicodeError as exc:
+        raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.") from exc
+    if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
+        raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
     client_ip = http_request.client.host if http_request.client else "unknown"
     now = asyncio.get_running_loop().time()
     if now - _assessment_last_run.get(client_ip, 0) < 60:
@@ -458,11 +453,12 @@ async def create_agent_job(payload: AgentJobRequest, request: Request) -> dict:
         raise HTTPException(status_code=403, detail="برای اجرای بررسی، مجوز هدف باید تأیید شود.")
     host = payload.target.strip().lower().rstrip(".")
     try:
-        allowed = authorize_exact_host(host, _allowed_hosts())
-    except ValueError:
-        allowed = False
-    if not allowed:
-        raise HTTPException(status_code=403, detail="هدف خارج از فهرست مجاز NEXUS است.")
+        host = host.encode("idna").decode("ascii")
+    except UnicodeError as exc:
+        raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.") from exc
+    if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
+        raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
+    await _public_dns_check(host)
     if len(_agent_pending) >= _AGENT_MAX_QUEUE:
         raise HTTPException(status_code=429, detail="صف Agent پر است؛ بعداً دوباره تلاش کن.")
     job_id = uuid.uuid4().hex
@@ -470,6 +466,9 @@ async def create_agent_job(payload: AgentJobRequest, request: Request) -> dict:
         "job_id": job_id,
         "tool": payload.tool,
         "target": f"https://{host}/",
+        "scope_host": host,
+        "authorization_confirmed": True,
+        "authorization_method": "per_request_user_attestation",
         "status": "queued",
     }
     _agent_jobs[job_id] = job

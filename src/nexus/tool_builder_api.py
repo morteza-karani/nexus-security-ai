@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-import os
+import re
 import uuid
 from urllib.parse import urlparse
 
@@ -10,8 +10,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from nexus.api import _AGENT_MAX_QUEUE, _agent_jobs, _agent_pending, _allowed_hosts, _chat_providers
-from nexus.engine import authorize_exact_host
+from nexus.api import _AGENT_MAX_QUEUE, _agent_jobs, _agent_pending, _chat_providers, _public_dns_check
 from nexus.tool_factory import blueprint_prompt, parse_blueprint_response
 
 router = APIRouter()
@@ -37,11 +36,12 @@ async def build_tool(payload: BuildToolRequest, request: Request) -> dict:
     if parsed.scheme != "https" or not host or parsed.username or parsed.password or parsed.port not in (None, 443) or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
         raise HTTPException(status_code=400, detail="فقط دامنه HTTPS استاندارد پذیرفته می‌شود.")
     try:
-        in_scope = authorize_exact_host(host, _allowed_hosts())
-    except ValueError:
-        in_scope = False
-    if not in_scope:
-        raise HTTPException(status_code=403, detail="هدف خارج از فهرست مجاز NEXUS است.")
+        host = host.encode("idna").decode("ascii")
+    except UnicodeError as exc:
+        raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.") from exc
+    if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
+        raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
+    await _public_dns_check(host)
     if len(_agent_pending) >= _AGENT_MAX_QUEUE:
         raise HTTPException(status_code=429, detail="صف Agent پر است؛ بعداً دوباره تلاش کن.")
 
@@ -69,6 +69,9 @@ async def build_tool(payload: BuildToolRequest, request: Request) -> dict:
         "job_id": job_id,
         "tool": "tool_manifest_build",
         "target": f"https://{host}/",
+        "scope_host": host,
+        "authorization_confirmed": True,
+        "authorization_method": "per_request_user_attestation",
         "tool_request": {"blueprint": blueprint},
         "status": "queued",
     }

@@ -1,116 +1,63 @@
-# NEXUS Kali Agent Bridge (MVP)
+# NEXUS Kali Agent Bridge
 
-This bridge uses outbound HTTPS polling; Kali needs no inbound port. It does **not** execute shell commands or model-generated commands.
+The Kali bridge uses outbound HTTPS polling; Kali needs no inbound port. It does not execute model-generated shell commands or arbitrary code.
 
 ## Server configuration
 
-Set `NEXUS_AGENT_TOKEN` on the NEXUS Render web service to a long random secret (at least 32 characters), then deploy. Keep it private.
+Set `NEXUS_AGENT_TOKEN` on the NEXUS Render service to a long random secret (at least 32 characters). Keep it private.
 
 ## Kali setup
 
-Copy `agent/kali_agent.py` to Kali. Set these environment variables in the Kali terminal:
+Copy `agent/kali_agent.py` to Kali and run:
 
 ```bash
 export NEXUS_API_URL="https://nexus-security-ai-cqwz.onrender.com"
 export NEXUS_AGENT_TOKEN="YOUR_SECRET"
-export NEXUS_AGENT_ALLOWED_TARGETS="app.heavendesigns.in"
 python3 kali_agent.py
 ```
 
-The token must match the Render environment variable. Do not commit it or paste it into public logs.
+No `NEXUS_AGENT_ALLOWED_TARGETS` environment variable is required. The exact target is supplied per job.
 
-## Queue a job
+## Per-job target scope
 
-A job can only request `http_headers`, only for an exact hostname in `NEXUS_ALLOWED_TARGETS`, and requires explicit authorization confirmation:
+Every target-based job must include:
+- the exact HTTPS hostname for this request;
+- `authorization_confirmed: true`, an explicit operator attestation that the asset is owned or authorized for testing.
 
-```bash
-curl -sS -X POST "$NEXUS_API_URL/api/agent/jobs" \
-  -H "Authorization: Bearer $NEXUS_AGENT_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"target":"app.heavendesigns.in","tool":"http_headers","authorization_confirmed":true}'
-```
+NEXUS validates hostname syntax and public DNS on the server. Kali independently verifies that the job target exactly matches its per-job `scope_host`, checks authorization confirmation, and rejects private, loopback, link-local, or mixed private/public DNS results. HTTPS origin-only requests are used; redirects are not followed. Each job is scoped independently, so no fixed hostname list is embedded in the code.
 
-For `http_headers`, the agent performs one HTTPS GET to the origin, does not follow redirects, does not read or return response bodies, and sends bounded response headers back. For `tool_inventory`, it only checks whether curated executable names exist on PATH using Python `shutil.which`; no binary is executed.
-
-## MVP limitations
-
-The queue is in memory and is lost on service restart/redeploy; use one NEXUS web instance for this MVP. Do not treat this as a durable job system. Only the current fixed operations are HTTP response-header collection and PATH-only tool inventory. Inventory checks whether curated Kali executables are present; it never launches them. More adapters will be added individually with explicit scope and impact limits. No arbitrary shell, crawling, exploitation, credential handling, or out-of-scope targets.
-
-
-## Request a Kali tool inventory
-
-Use the same authenticated job endpoint, with the currently allowlisted host as the scope anchor:
+Example authenticated request:
 
 ```bash
 curl -sS -X POST "$NEXUS_API_URL/api/agent/jobs" \
   -H "Authorization: Bearer $NEXUS_AGENT_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"target":"app.heavendesigns.in","tool":"tool_inventory","authorization_confirmed":true}'
+  -d '{"target":"your-authorized-domain.example","tool":"http_headers","authorization_confirmed":true}'
 ```
 
-The response includes a job ID. After the Agent reports completion, retrieve it with:
+The example hostname is a placeholder. Replace it with the exact asset covered by your authorization.
+
+## Available operations
+
+- `http_headers`: one HTTPS GET to the origin; no response body is stored or returned.
+- `passive_recon`: five fixed DNS lookups (A, AAAA, MX, NS, TXT).
+- `live_surface_assessment`: bounded TCP top-100 port identification, low-aggression web fingerprinting, TLS metadata, and fixed HEAD-only exposure metadata checks.
+- `tool_inventory` and `package_inventory`: local read-only inventory; no target scanning.
+- `tool_manifest_build`: validates and stores a declarative AI-generated tool blueprint; it does not execute generated code.
+
+These checks are bounded and non-destructive. The authorization checkbox is an operator attestation, not independent proof of ownership. Only run tests on assets you own or are explicitly authorized to assess. This bridge does not enable arbitrary shell execution, destructive testing, denial of service, credential attacks, or unrestricted exploit payloads.
+
+## Queue and retrieve jobs
+
+The authenticated job endpoint returns a job ID. Retrieve status/results with:
 
 ```bash
 curl -sS "$NEXUS_API_URL/api/agent/jobs/JOB_ID" \
   -H "Authorization: Bearer $NEXUS_AGENT_TOKEN"
 ```
 
-The result contains the detected tool names, categories, and installed flags. It does not expose local filesystem paths.
+The queue is currently in memory and is lost on service restart/redeploy; use one NEXUS web instance for this MVP.
 
+## Tool registry
 
-## Fixed passive DNS adapter
-
-The `passive_recon` job runs only five fixed DNS record lookups (A, AAAA, MX, NS, TXT) through `dig` for the exact allowlisted hostname. It does not crawl, scan ports, enumerate paths, authenticate, exploit, or accept arbitrary command arguments. Each query has a short timeout and bounded output. The API sanitizer retains only the record type, bounded output, and return code.
-
-Queue it with:
-
-```bash
-curl -sS -X POST "$NEXUS_API_URL/api/agent/jobs" \
-  -H "Authorization: Bearer $NEXUS_AGENT_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"target":"app.heavendesigns.in","tool":"passive_recon","authorization_confirmed":true}'
-```
-
-
-## Adapter readiness
-
-The inventory response includes an `adapter` field for each discovered executable:
-- `passive_dns`: the fixed DNS metadata adapter is available through the `passive_recon` job (requires `dig`).
-- `http_headers`: the bridge's fixed HTTPS header operation is available (does not launch the local curl binary).
-- `inventory_only`: the executable is detected, but no execution adapter is currently implemented.
-
-This distinction is intentional: detection does not mean that NEXUS can safely invoke every installed binary. New adapters are added as fixed, typed operations with bounded output and exact scope checks, not as arbitrary shell execution.
-
-
-## Curated security-tool readiness catalog
-
-The `tool_inventory` response now includes a `security_tools` catalog for high-value Kali tools across recon, web testing, network analysis, TLS, frameworks, password auditing, forensics, mobile, and reverse engineering. Each entry reports whether the executable is installed and whether NEXUS has a fixed adapter for it.
-
-Current fixed adapter mappings are deliberately explicit:
-- `dig` → `passive_recon`
-- `curl` → `http_headers` (the operation uses Python's HTTPS client; it does not launch curl)
-- `nmap`, `whatweb`, `sslscan` → `live_surface_assessment`
-
-Tools such as Metasploit, Nuclei, SQLmap, Burp Suite, Ghidra, Frida, and Hashcat may appear in the curated catalog when installed, but are marked `inventory_only` until a dedicated, reviewed adapter is implemented. Listing a tool is not a claim that it can already be run. No arbitrary shell or model-generated command execution is provided.
-
-
-## Build a tool from the NEXUS chat
-
-After updating and restarting the Kali Agent, type a request such as:
-
-```text
-ابزار nmap بساز
-ابزار msfconsole بساز
-ابزار nuclei بساز
-```
-
-NEXUS recognizes the request, checks the exact authorized scope, and sends a build job to the connected Kali Agent. Kali checks whether the executable is present and writes two files under:
-
-```text
-~/.nexus/tool_manifests/
-```
-
-- `<tool>.json`: validated manifest, category, input/output contract, timeout and readiness.
-- `<tool>_adapter.py`: a deliberately disabled Python adapter scaffold.
-
-The executable is never launched during this build step. The scaffold raises `NotImplementedError` until a reviewed, fixed-argument implementation is added and tested. A generated manifest is not a claim that the tool is ready to run. Existing fixed adapters continue to work independently.
+A blueprint is stored under `~/.nexus/tool_registry/`. It remains disabled until a reviewed fixed adapter and automated tests exist. Tool inventory is detection only: a program being installed does not mean NEXUS is allowed or able to execute it.

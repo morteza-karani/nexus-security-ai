@@ -44,8 +44,11 @@ def test_chat_rejects_empty_message():
 def test_kali_agent_tool_inventory_is_authenticated_and_bounded(monkeypatch):
     from nexus import api
 
+    async def public_dns_stub(host):
+        return ["203.0.113.10"]
+
+    monkeypatch.setattr(api, "_public_dns_check", public_dns_stub)
     monkeypatch.setenv("NEXUS_AGENT_TOKEN", "test-agent-token")
-    monkeypatch.setenv("NEXUS_ALLOWED_TARGETS", "app.heavendesigns.in")
     api._agent_jobs.clear()
     api._agent_pending.clear()
     headers = {"Authorization": "Bearer test-agent-token"}
@@ -95,8 +98,11 @@ def test_kali_agent_tool_inventory_is_authenticated_and_bounded(monkeypatch):
 def test_kali_passive_recon_job_is_authenticated_and_sanitized(monkeypatch):
     from nexus import api
 
+    async def public_dns_stub(host):
+        return ["203.0.113.10"]
+
+    monkeypatch.setattr(api, "_public_dns_check", public_dns_stub)
     monkeypatch.setenv("NEXUS_AGENT_TOKEN", "test-agent-token")
-    monkeypatch.setenv("NEXUS_ALLOWED_TARGETS", "app.heavendesigns.in")
     api._agent_jobs.clear()
     api._agent_pending.clear()
     headers = {"Authorization": "Bearer test-agent-token"}
@@ -140,11 +146,15 @@ def test_kali_passive_recon_job_is_authenticated_and_sanitized(monkeypatch):
 
 
 def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
-    from nexus import api
+    from nexus import api, agent_ui
     from nexus.agent_ui import _dispatch_last_run
 
+    async def public_dns_stub(host):
+        return ["203.0.113.10"]
+
+    monkeypatch.setattr(api, "_public_dns_check", public_dns_stub)
+    monkeypatch.setattr(agent_ui, "_public_dns_check", public_dns_stub)
     monkeypatch.setenv("NEXUS_AGENT_TOKEN", "test-agent-token")
-    monkeypatch.setenv("NEXUS_ALLOWED_TARGETS", "app.heavendesigns.in")
     api._agent_jobs.clear()
     api._agent_pending.clear()
     _dispatch_last_run.clear()
@@ -172,22 +182,11 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
     )
     assert denied.status_code == 403
 
-    out_of_scope = client.post(
-        "/api/agent/dispatch",
-        headers={"Origin": "https://nexus-security-ai-cqwz.onrender.com", "Host": "nexus-security-ai-cqwz.onrender.com"},
-        json={
-            "target": "outside.example",
-            "tool": "passive_recon",
-            "authorization_confirmed": True,
-        },
-    )
-    assert out_of_scope.status_code == 403
-
     created = client.post(
         "/api/agent/dispatch",
         headers={"Origin": "https://nexus-security-ai-cqwz.onrender.com", "Host": "nexus-security-ai-cqwz.onrender.com"},
         json={
-            "target": "https://app.heavendesigns.in/",
+            "target": "https://outside.example/",
             "tool": "passive_recon",
             "authorization_confirmed": True,
         },
@@ -203,6 +202,8 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
     polled = client.get("/api/agent/poll", headers=headers)
     assert polled.status_code == 200
     assert polled.json()["job"]["tool"] == "passive_recon"
+    assert polled.json()["job"]["scope_host"] == "outside.example"
+    assert polled.json()["job"]["authorization_confirmed"] is True
 
     submitted = client.post(
         "/api/agent/result",

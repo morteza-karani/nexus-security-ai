@@ -68,6 +68,6 @@ MIT license. See [LICENSE](LICENSE).
 
 ## AI tool factory (first milestone)
 
-The chat accepts slash commands such as `/build a bounded TLS certificate metadata checker`. The configured OpenRouter model proposes a declarative workflow; NEXUS validates it against a small fixed operation set and the connected Kali Agent stores it in `~/.nexus/tool_registry/`. Only exact allowlisted HTTPS targets are accepted and authorization confirmation is required.
+The chat accepts slash commands such as `/build a bounded TLS certificate metadata checker`. The configured OpenRouter model proposes a declarative workflow; NEXUS validates it against a small fixed operation set and the connected Kali Agent stores it in `~/.nexus/tool_registry/`. The operator supplies the exact HTTPS target for each job; no static target list is required. Each request requires explicit authorization confirmation and public-DNS validation.
 
 This milestone stores validated blueprints, **not executable generated code**. A blueprint remains disabled until a fixed adapter is implemented, tested, reviewed, and explicitly registered. Arbitrary shell execution and model-authored Python are intentionally unavailable.
