@@ -433,9 +433,9 @@ _AGENT_MAX_QUEUE = 50
 
 
 class AgentJobRequest(BaseModel):
-    program_handle: str = Field(min_length=1, max_length=120)
+    program_handle: str | None = Field(default=None, min_length=1, max_length=120)
     target: str = Field(min_length=3, max_length=253)
-    tool: Literal["http_headers", "tool_inventory", "passive_recon", "package_inventory", "live_surface_assessment"] = "http_headers"
+    tool: Literal["http_headers", "tool_inventory", "passive_recon", "package_inventory", "live_surface_assessment", "autonomous_assessment"] = "http_headers"
     authorization_confirmed: bool
 
 
@@ -573,6 +573,55 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
             "results": safe_results,
             "scope": str(safe_result.get("scope", ""))[:300],
             "note": str(safe_result.get("note", ""))[:500],
+        }
+
+    elif job["tool"] == "autonomous_assessment":
+        raw_stages = safe_result.get("stages", [])
+        safe_stages = []
+        if isinstance(raw_stages, list):
+            for stage in raw_stages[:4]:
+                if not isinstance(stage, dict):
+                    continue
+                evidence = stage.get("evidence", {})
+                if isinstance(evidence, dict):
+                    if isinstance(evidence.get("results"), list):
+                        evidence = {
+                            "target": str(evidence.get("target", ""))[:253],
+                            "results": [
+                                {"tool": str(item.get("tool", ""))[:80],
+                                 "available": bool(item.get("available", False)),
+                                 "returncode": item.get("returncode"),
+                                 "output": str(item.get("output", ""))[:9000]}
+                                for item in evidence.get("results", [])[:5] if isinstance(item, dict)
+                            ],
+                            "note": str(evidence.get("note", ""))[:500],
+                        }
+                    elif isinstance(evidence.get("headers"), dict):
+                        evidence = {
+                            "status_code": evidence.get("status_code"),
+                            "headers": {str(k)[:80]: str(v)[:500] for k, v in list(evidence["headers"].items())[:40]},
+                        }
+                    elif isinstance(evidence.get("records"), list):
+                        evidence = {"records": [
+                            {"record_type": str(item.get("record_type", ""))[:10],
+                             "output": str(item.get("output", ""))[:1500]}
+                            for item in evidence.get("records", [])[:5] if isinstance(item, dict)
+                        ]}
+                    else:
+                        evidence = {"summary": str(evidence)[:1000]}
+                safe_stages.append({
+                    "stage": str(stage.get("stage", ""))[:60],
+                    "status": str(stage.get("status", ""))[:20],
+                    "evidence": evidence,
+                    "error": str(stage.get("error", ""))[:500] or None,
+                })
+        safe_result = {
+            "target": str(safe_result.get("target", ""))[:253],
+            "workflow": str(safe_result.get("workflow", ""))[:100],
+            "stages": safe_stages,
+            "completed_stages": min(max(int(safe_result.get("completed_stages", 0)), 0), 4),
+            "total_stages": min(max(int(safe_result.get("total_stages", 0)), 0), 4),
+            "interpretation": str(safe_result.get("interpretation", ""))[:500],
         }
     elif job["tool"] == "tool_manifest_build":
         safe_result = {
