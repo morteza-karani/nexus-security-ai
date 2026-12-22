@@ -211,15 +211,21 @@ async function runKaliJob(tool, label) {
         const result = job.result || {};
         if (tool === 'tool_inventory') {
           const inventory = Array.isArray(result.inventory) ? result.inventory : [];
+          const byCategory = {};
+          inventory.forEach(item => { if (item.installed) byCategory[item.category || 'other'] = (byCategory[item.category || 'other'] || 0) + 1; });
           const installed = inventory.filter(item => item.installed);
           const ready = installed.filter(item => item.adapter !== 'inventory_only');
-          const missing = inventory.filter(item => !item.installed);
+          const preview = installed.slice(0, 100).map(item => item.name + ' [' + item.category + ']').join('، ');
           pending.bubble.textContent =
-            'Kali پاسخ داد. ابزارهای شناسایی‌شده: ' + (result.detected_count ?? installed.length) + '/' + inventory.length +
-            '\nآماده اجرا در آداپتورهای فعلی: ' + ready.map(item => item.name + ' (' + item.adapter + ')').join('، ') +
-            '\nفقط شناسایی‌شده و هنوز بدون آداپتور: ' + installed.filter(item => item.adapter === 'inventory_only').map(item => item.name).join('، ') +
-            '\nنصب‌نشده: ' + missing.map(item => item.name).join('، ') +
-            '\nتوجه: شناسایی ابزار به معنی اجرای آن نیست.';
+            'Kali پاسخ داد. فایل‌های اجرایی پیدا‌شده در PATH: ' + (result.detected_count ?? installed.length) +
+            '\nدر این پاسخ فهرست‌شده: ' + (result.reported_count ?? inventory.length) +
+            (result.truncated ? '\nفهرست به‌دلیل محدودیت حجم تا ۲۵۰۰ مورد نمایش داده شده است.' : '') +
+            '\nپوشه‌های PATH بررسی‌شده: ' + (result.scanned_path_directories ?? 'نامشخص') +
+            '\nدسته‌بندی: ' + Object.entries(byCategory).map(([name, count]) => name + ': ' + count).join(' | ') +
+            '\nآداپتورهای فعلی: ' + ready.map(item => item.name + ' (' + item.adapter + ')').join('، ') +
+            '\nنمونه ابزارهای پیدا‌شده: ' + preview +
+            '\nروش: ' + (result.discovery_method || 'PATH lookup') +
+            '\nتوجه: فقط فایل‌های اجرایی فهرست شده‌اند؛ هیچ برنامه‌ای اجرا نشده و همه ابزارها هنوز آداپتور ندارند.';
         } else if (tool === 'passive_recon') {
           const records = Array.isArray(result.records) ? result.records : [];
           pending.bubble.textContent = 'نتیجه DNS غیرفعال از Kali برای ' + job.target + '\n' +

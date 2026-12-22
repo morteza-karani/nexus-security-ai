@@ -52,19 +52,54 @@ def request_json(path: str, method: str = "GET", data: dict | None = None) -> di
         raise RuntimeError(f"NEXUS HTTP {exc.code}") from exc
 
 
-def discover_tools() -> dict:
-    """Return a bounded inventory based only on PATH lookup; do not execute tools."""
-    inventory = []
-    for category, names in TOOL_CATALOG.items():
-        for name in names:
-            inventory.append({
-                "name": name,
-                "category": category,
-                "installed": shutil.which(name) is not None,
-                "adapter": ("passive_dns" if name == "dig" else "http_headers" if name == "curl" else "inventory_only"),
-            })
-    return {"inventory": inventory}
+def _tool_category(name: str) -> str:
+    n = name.lower()
+    rules = {
+        'recon': ('amass','subfinder','assetfinder','dnsx','httpx','whois','dig','host','dns','recon','enum','fierce'),
+        'web': ('curl','wget','whatweb','nikto','nuclei','ffuf','gobuster','ferox','dirsearch','wpscan','sqlmap','zaproxy','burp','web','http','arachni','skipfish'),
+        'network': ('nmap','masscan','rustscan','netcat','socat','tcpdump','tshark','wireshark','arp','route','ping','traceroute'),
+        'tls': ('openssl','testssl','sslscan','tls','cert'),
+        'forensics': ('file','strings','exiftool','binwalk','yara','volatility','foremost','autopsy','sleuth','forensic'),
+        'password_audit': ('john','hashcat','hydra','crack','password','passwd','cewl','crunch'),
+        'frameworks': ('msf','metasploit','searchsploit','exploit'),
+        'wireless': ('aircrack','airmon','airodump','aireplay','iw','kismet','wifite','reaver'),
+        'mobile': ('jadx','frida','objection','adb','drozer'),
+        'analysis': ('gdb','radare','rizin','ghidra','objdump','readelf','strace','ltrace'),
+    }
+    for category, tokens in rules.items():
+        if any(token in n for token in tokens):
+            return category
+    return 'system_other'
 
+def discover_tools() -> dict:
+    """Enumerate executable files on PATH only; never launches discovered programs."""
+    found = {}
+    scanned_dirs = set()
+    for raw_dir in os.environ.get('PATH', '').split(os.pathsep):
+        directory = os.path.abspath(os.path.expanduser(raw_dir.strip().strip(chr(34))))
+        if not directory or directory in scanned_dirs or not os.path.isdir(directory):
+            continue
+        scanned_dirs.add(directory)
+        try:
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    name = entry.name
+                    if not name or name.startswith('.') or len(name) > 160 or name in found:
+                        continue
+                    try:
+                        if entry.is_file(follow_symlinks=True) and os.access(entry.path, os.X_OK):
+                            found[name] = entry.path
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    inventory = []
+    for name in sorted(found, key=str.casefold)[:2500]:
+        adapter = 'passive_dns' if name == 'dig' else 'http_headers' if name == 'curl' else 'inventory_only'
+        inventory.append({'name': name, 'category': _tool_category(name), 'installed': True, 'adapter': adapter, 'path': found[name][:500]})
+    return {'inventory': inventory, 'detected_count': len(found), 'reported_count': len(inventory),
+            'truncated': len(found) > len(inventory), 'scanned_path_directories': len(scanned_dirs),
+            'discovery_method': 'PATH executable enumeration; no programs executed'}
 
 def run_http_headers(target: str) -> dict:
     parsed = urllib.parse.urlparse(target)
@@ -119,7 +154,7 @@ def main() -> None:
     if not ALLOWED:
         raise SystemExit("Set NEXUS_AGENT_ALLOWED_TARGETS to the exact authorized host list.")
     print("NEXUS Kali Agent connected. Ctrl+C to stop.")
-    print("Tool discovery: PATH lookup only; no tool is launched.")
+    print("Tool discovery: dynamic PATH enumeration; no tool is launched.")
     while True:
         try:
             envelope = request_json("/api/agent/poll")

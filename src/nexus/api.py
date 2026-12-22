@@ -447,15 +447,23 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
         inventory = safe_result.get("inventory", [])
         safe_items = []
         if isinstance(inventory, list):
-            for item in inventory[:100]:
+            for item in inventory[:2500]:
                 if isinstance(item, dict):
                     safe_items.append({
                         "name": str(item.get("name", ""))[:80],
                         "category": str(item.get("category", "other"))[:40],
                         "installed": bool(item.get("installed", False)),
                         "adapter": str(item.get("adapter", "inventory_only"))[:40],
+                        "path": str(item.get("path", ""))[:500],
                     })
-        safe_result = {"inventory": safe_items, "detected_count": sum(1 for item in safe_items if item["installed"])}
+        safe_result = {
+            "inventory": safe_items,
+            "detected_count": min(int(safe_result.get("detected_count", sum(1 for item in safe_items if item["installed"]))), 100000),
+            "reported_count": len(safe_items),
+            "truncated": bool(safe_result.get("truncated", False)),
+            "scanned_path_directories": min(int(safe_result.get("scanned_path_directories", 0)), 500),
+            "discovery_method": "PATH executable enumeration; no programs executed",
+        }
     elif job["tool"] == "passive_recon":
         records = safe_result.get("records", [])
         safe_records = []
