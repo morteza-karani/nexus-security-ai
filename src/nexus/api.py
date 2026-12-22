@@ -696,6 +696,12 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
             "completed_stages": min(max(int(safe_result.get("completed_stages", 0)), 0), 4),
             "total_stages": min(max(int(safe_result.get("total_stages", 0)), 0), 4),
             "decision_summary": str(safe_result.get("decision_summary", ""))[:500],
+            "next_step_decisions": [
+                {"after_stage": str(item.get("after_stage", ""))[:60],
+                 "decision": str(item.get("decision", ""))[:80],
+                 "reason": str(item.get("reason", ""))[:300]}
+                for item in safe_result.get("next_step_decisions", [])[:8] if isinstance(item, dict)
+            ] if isinstance(safe_result.get("next_step_decisions"), list) else [],
             "interpretation": str(safe_result.get("interpretation", ""))[:500],
         }
     elif job["tool"] == "lab_exercise":
