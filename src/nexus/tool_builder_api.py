@@ -1,29 +1,25 @@
-"""Chat-triggered requests to prepare a Kali tool adapter manifest."""
+"""Chat-triggered model-assisted requests to design safe NEXUS tools."""
 from __future__ import annotations
 
 import asyncio
-import re
-import secrets
+import os
 import uuid
 from urllib.parse import urlparse
 
+import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from nexus.api import _AGENT_MAX_QUEUE, _agent_jobs, _agent_pending, _allowed_hosts
+from nexus.api import _AGENT_MAX_QUEUE, _agent_jobs, _agent_pending, _allowed_hosts, _chat_providers
 from nexus.engine import authorize_exact_host
+from nexus.tool_factory import blueprint_prompt, parse_blueprint_response
 
 router = APIRouter()
-_NAME = re.compile(r"^[A-Za-z0-9_.+-]{1,80}$")
-_CATEGORIES = {"recon", "web", "network", "tls", "frameworks", "password_audit", "forensics", "mobile", "analysis", "other"}
 
 
 class BuildToolRequest(BaseModel):
     target: str = Field(min_length=3, max_length=253)
-    name: str = Field(min_length=1, max_length=80)
-    executable: str = Field(min_length=1, max_length=128)
-    category: str = "other"
-    description: str = Field(default="", max_length=500)
+    request: str = Field(min_length=3, max_length=3000)
     authorization_confirmed: bool
 
 
@@ -46,24 +42,36 @@ async def build_tool(payload: BuildToolRequest, request: Request) -> dict:
         in_scope = False
     if not in_scope:
         raise HTTPException(status_code=403, detail="هدف خارج از فهرست مجاز NEXUS است.")
-    if not _NAME.fullmatch(payload.name) or not _NAME.fullmatch(payload.executable):
-        raise HTTPException(status_code=400, detail="نام ابزار باید فقط شامل حروف، عدد، نقطه، خط تیره یا زیرخط باشد.")
-    category = payload.category if payload.category in _CATEGORIES else "other"
     if len(_agent_pending) >= _AGENT_MAX_QUEUE:
         raise HTTPException(status_code=429, detail="صف Agent پر است؛ بعداً دوباره تلاش کن.")
+
+    providers = _chat_providers()
+    if not providers:
+        raise HTTPException(status_code=503, detail="مدل هوش مصنوعی در سرور تنظیم نشده است.")
+    provider = providers[0]
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(75.0, connect=15.0)) as client:
+            response = await client.post(
+                f"{provider['base_url']}/chat/completions",
+                headers={"Authorization": f"Bearer {provider['api_key']}"},
+                json={"model": provider["model"], "messages": blueprint_prompt(payload.request),
+                      "temperature": 0.1, "stream": False},
+            )
+            response.raise_for_status()
+            data = response.json()
+        content = data["choices"][0]["message"]["content"]
+        blueprint = parse_blueprint_response(content)
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="مدل نتوانست طرح معتبر و محدود ابزار بسازد؛ دوباره تلاش کن.") from exc
+
     job_id = uuid.uuid4().hex
     job = {
         "job_id": job_id,
         "tool": "tool_manifest_build",
         "target": f"https://{host}/",
-        "tool_request": {
-            "name": payload.name.lower(),
-            "executable": payload.executable,
-            "category": category,
-            "description": payload.description[:500],
-        },
+        "tool_request": {"blueprint": blueprint},
         "status": "queued",
     }
     _agent_jobs[job_id] = job
     _agent_pending.append(job_id)
-    return {"accepted": True, "job": job}
+    return {"accepted": True, "job": job, "blueprint": blueprint}

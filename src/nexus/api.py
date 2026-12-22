@@ -520,7 +520,6 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
                         "category": str(item.get("category", "other"))[:40],
                         "installed": bool(item.get("installed", False)),
                         "adapter": str(item.get("adapter", "inventory_only"))[:40],
-                        "path": str(item.get("path", ""))[:500],
                     })
         safe_result = {
             "inventory": safe_items,
@@ -569,13 +568,11 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
     elif job["tool"] == "tool_manifest_build":
         safe_result = {
             "name": str(safe_result.get("name", ""))[:80],
-            "executable": str(safe_result.get("executable", ""))[:128],
+            "description": str(safe_result.get("description", ""))[:500],
             "category": str(safe_result.get("category", "other"))[:40],
-            "installed": bool(safe_result.get("installed", False)),
-            "executable_path": str(safe_result.get("executable_path", ""))[:500] or None,
-            "manifest_path": str(safe_result.get("manifest_path", ""))[:1000],
-            "adapter_scaffold_path": str(safe_result.get("adapter_scaffold_path", ""))[:1000],
-            "readiness": str(safe_result.get("readiness", "requested"))[:40],
+            "step_count": min(max(int(safe_result.get("step_count", 0)), 0), 12),
+            "blueprint_path": str(safe_result.get("blueprint_path", ""))[:1000],
+            "readiness": str(safe_result.get("readiness", "requested"))[:60],
             "execution_enabled": False,
             "note": str(safe_result.get("note", ""))[:500],
         }
