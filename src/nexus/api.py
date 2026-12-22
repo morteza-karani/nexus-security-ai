@@ -155,7 +155,7 @@ async def health() -> dict:
         "model": primary["model"] if primary else None,
         "providers": [{"name": item["name"], "model": item["model"]} for item in providers],
         "fallback_configured": len(providers) > 1,
-        "live_assessment_configured": bool(_allowed_hosts()),
+        "live_assessment_configured": True,
     }
 
 
@@ -169,12 +169,14 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
         raise HTTPException(status_code=400, detail="فقط آدرس HTTPS استاندارد و بدون اطلاعات ورود پذیرفته می‌شود.")
     if parsed.path not in ("", "/", "/login") or parsed.query or parsed.fragment:
         raise HTTPException(status_code=400, detail="در این مرحله فقط دامنه یا مسیر /login پذیرفته می‌شود.")
+    # Scope is supplied per request, not stored as a hard-coded server allowlist.
+    # The user must explicitly attest authorization for this exact host on every run.
     try:
-        in_scope = authorize_exact_host(host, _allowed_hosts())
-    except ValueError:
-        in_scope = False
-    if not in_scope:
-        raise HTTPException(status_code=403, detail="این دامنه در فهرست هدف‌های مجاز NEXUS ثبت نشده است.")
+        host = host.encode("idna").decode("ascii")
+    except UnicodeError as exc:
+        raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.") from exc
+    if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
+        raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
     client_ip = http_request.client.host if http_request.client else "unknown"
     now = asyncio.get_running_loop().time()
     if now - _assessment_last_run.get(client_ip, 0) < 60:
@@ -458,11 +460,12 @@ async def create_agent_job(payload: AgentJobRequest, request: Request) -> dict:
         raise HTTPException(status_code=403, detail="برای اجرای بررسی، مجوز هدف باید تأیید شود.")
     host = payload.target.strip().lower().rstrip(".")
     try:
-        allowed = authorize_exact_host(host, _allowed_hosts())
-    except ValueError:
-        allowed = False
-    if not allowed:
-        raise HTTPException(status_code=403, detail="هدف خارج از فهرست مجاز NEXUS است.")
+        host = host.encode("idna").decode("ascii")
+    except UnicodeError as exc:
+        raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.") from exc
+    if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
+        raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
+    await _public_dns_check(host)
     if len(_agent_pending) >= _AGENT_MAX_QUEUE:
         raise HTTPException(status_code=429, detail="صف Agent پر است؛ بعداً دوباره تلاش کن.")
     job_id = uuid.uuid4().hex
@@ -470,6 +473,9 @@ async def create_agent_job(payload: AgentJobRequest, request: Request) -> dict:
         "job_id": job_id,
         "tool": payload.tool,
         "target": f"https://{host}/",
+        "scope_host": host,
+        "authorization_confirmed": True,
+        "authorization_method": "per_request_user_attestation",
         "status": "queued",
     }
     _agent_jobs[job_id] = job
