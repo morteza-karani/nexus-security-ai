@@ -30,7 +30,8 @@ class HackerOneIntegrationTests(unittest.TestCase):
             {"id": "2", "attributes": {"asset_identifier": "admin.example.com",
              "asset_type": "URL", "eligible_for_submission": False}},
         ]}
-        with patch.object(hackerone_api, "_get_all", new=AsyncMock(return_value=payload["data"])):
+        with patch.object(hackerone_api, "_get_all", new=AsyncMock(side_effect=[payload["data"], []])), \
+             patch.object(hackerone_api, "_get", new=AsyncMock(return_value={"data": {"attributes": {"policy": "Only test approved assets."}}})):
             result = asyncio.run(hackerone_api.program_scope("sample-program"))
         self.assertEqual(result["eligible_count"], 1)
         self.assertEqual(result["ineligible_count"], 1)
