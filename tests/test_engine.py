@@ -54,3 +54,15 @@ def test_owasp_matrix_only_marks_domains_supported_by_observations():
     assert api["API8:2023"]["status"] == "partially_assessed"
     assert api["API2:2023"]["status"] == "partially_assessed"
     assert api["API1:2023"]["status"] == "not_assessed"
+
+
+
+def test_api_inventory_is_only_partially_assessed_when_docs_path_is_checked():
+    observations = [
+        {"path": "/openapi.json", "method": "HEAD", "status_code": 200},
+        {"path": "/.env", "method": "HEAD", "status_code": 404},
+    ]
+    coverage = build_owasp_coverage(observations, [])
+    api = {row["id"]: row for row in coverage["api"]}
+    assert api["API9:2023"]["status"] == "partially_assessed"
+    assert api["API1:2023"]["status"] == "not_assessed"
