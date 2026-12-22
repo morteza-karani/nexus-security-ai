@@ -433,8 +433,11 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
     if not job or job["status"] != "running":
         raise HTTPException(status_code=404, detail="Job not found or no longer active.")
     safe_result = payload.result
+    # Preserve bounded failure details for every job so the UI can show the real cause.
+    if payload.status == "failed":
+        safe_result = {"error": str((payload.result or {}).get("error", "Kali agent reported an unspecified failure"))[:500]}
     # Keep only bounded, non-body evidence from the fixed tool.
-    if job["tool"] == "http_headers":
+    elif job["tool"] == "http_headers":
         safe_result = {
             "status_code": safe_result.get("status_code"),
             "headers": {
