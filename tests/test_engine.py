@@ -68,20 +68,17 @@ def test_api_inventory_is_only_partially_assessed_when_docs_path_is_checked():
     assert api["API1:2023"]["status"] == "not_assessed"
 
 
-def test_chat_provider_configuration_uses_only_complete_providers(monkeypatch):
+def test_chat_provider_configuration_uses_only_free_openrouter_router(monkeypatch):
     from nexus.api import _chat_providers
 
     monkeypatch.setenv("NEXUS_API_BASE_URL", "https://openrouter.ai/api/v1")
     monkeypatch.setenv("NEXUS_API_KEY", "primary-secret")
-    monkeypatch.setenv("NEXUS_MODEL", "openrouter/free")
+    monkeypatch.setenv("NEXUS_MODEL", "some-paid-model")
     monkeypatch.setenv("NEXUS_FALLBACK_API_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")
     monkeypatch.setenv("NEXUS_FALLBACK_API_KEY", "gemini-secret")
-    monkeypatch.setenv("NEXUS_FALLBACK_MODEL", "gemini-3.8-flash")
+    monkeypatch.setenv("NEXUS_FALLBACK_MODEL", "gemini-latest")
 
     providers = _chat_providers()
-    assert [item["name"] for item in providers] == ["OpenRouter", "Gemini"]
-    assert providers[1]["model"] == "gemini-3.8-flash"
-
-    monkeypatch.delenv("NEXUS_FALLBACK_API_KEY")
-    providers = _chat_providers()
-    assert [item["name"] for item in providers] == ["OpenRouter"]
+    assert [item["name"] for item in providers] == ["OpenRouter Free Router"]
+    assert providers[0]["model"] == "openrouter/free"
+    assert providers[0]["api_key"] == "primary-secret"
