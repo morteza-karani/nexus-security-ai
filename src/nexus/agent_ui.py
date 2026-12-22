@@ -19,7 +19,7 @@ _dispatch_last_run: dict[str, float] = {}
 class AgentDispatchRequest(BaseModel):
     program_handle: str | None = Field(default=None, min_length=1, max_length=120)
     target: str = Field(min_length=3, max_length=253)
-    tool: Literal["tool_inventory", "passive_recon", "http_headers", "package_inventory", "live_surface_assessment"]
+    tool: Literal["tool_inventory", "passive_recon", "http_headers", "package_inventory", "live_surface_assessment", "autonomous_assessment"]
     authorization_confirmed: bool
 
 

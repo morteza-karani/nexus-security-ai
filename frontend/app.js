@@ -417,10 +417,6 @@ async function runKaliJob(tool, label) {
   }
   const target = targetInput.value.trim();
   const program_handle = hackeroneProgram?.value || '';
-  if (!program_handle) {
-    notify('ابتدا برنامه HackerOne و Scope زنده آن را انتخاب کن.');
-    return;
-  }
   if (!target) {
     notify('دامنه هدف را وارد کن.');
     targetInput.focus();
@@ -446,7 +442,7 @@ async function runKaliJob(tool, label) {
     pending.bubble.textContent = 'درخواست ثبت شد؛ منتظر پاسخ Kali هستم…';
 
     let completed = false;
-    for (let attempt = 0; attempt < 90; attempt++) {
+    for (let attempt = 0, maxAttempts = tool === 'autonomous_assessment' ? 180 : 90; attempt < maxAttempts; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       const statusResponse = await fetch('/api/agent/status/' + encodeURIComponent(jobId));
       const statusData = await statusResponse.json();
@@ -477,6 +473,38 @@ async function runKaliJob(tool, label) {
             '\nنمونه ابزارهای پیدا‌شده: ' + preview +
             '\nروش: ' + (result.discovery_method || 'PATH lookup') +
             '\nتوجه: فقط فایل‌های اجرایی فهرست شده‌اند؛ هیچ برنامه‌ای اجرا نشده و همه ابزارها هنوز آداپتور ندارند.';
+
+        } else if (tool === 'autonomous_assessment') {
+          const stages = Array.isArray(result.stages) ? result.stages : [];
+          pending.bubble.textContent = 'ارزیابی خودکار چندمرحله‌ای برای ' + (result.target || target) +
+            '\nمراحل موفق: ' + (result.completed_stages ?? 0) + ' از ' + (result.total_stages ?? stages.length) +
+            '\n\n' + stages.map(stage => 'مرحله: ' + stage.stage + ' | ' + stage.status +
+              (stage.error ? '\nخطا: ' + stage.error : '') +
+              (stage.evidence ? '\nشواهد: ' + JSON.stringify(stage.evidence, null, 2) : '')).join('\n\n') +
+            '\n\n' + (result.interpretation || '');
+          let webEvidence = null;
+          try {
+            const assessmentResponse = await fetch('/api/assessment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ target, program_handle: program_handle || null, authorization_confirmed: true })
+            });
+            const assessmentData = await assessmentResponse.json();
+            if (assessmentResponse.ok) webEvidence = assessmentData;
+            else pending.bubble.textContent += '\n\nبررسی تکمیلی وب اجرا نشد: ' + (assessmentData.detail || 'خطای نامشخص');
+          } catch (assessmentError) {
+            pending.bubble.textContent += '\n\nبررسی تکمیلی وب در دسترس نبود: ' + (assessmentError.message || 'خطا');
+          }
+          const analysisPrompt = 'شواهد زیر از اجرای واقعی ابزارهای NEXUS روی هدفی که اپراتور مجاز اعلام کرده جمع شده‌اند. به فارسی تحلیل کن؛ مشاهدات قطعی را از فرضیه جدا کن، false positive را مشخص کن، برای هر مورد شواهد و شدت و راهکار اصلاح و retest بده. هیچ تستی را که در شواهد نیست انجام‌شده ادعا نکن. دسته‌های بررسی‌نشده OWASP را صریحاً not assessed اعلام کن.\n\n' +
+            JSON.stringify({ kali_assessment: result, web_assessment: webEvidence });
+          const analysisResponse = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(chatPayload([{ role: 'user', content: analysisPrompt }]))
+          });
+          const analysisData = await analysisResponse.json();
+          if (!analysisResponse.ok) throw new Error(analysisData.detail?.message || analysisData.detail || 'مدل نتوانست شواهد را تحلیل کند.');
+          addMessage(analysisData.reply, 'assistant');
         } else if (tool === 'live_surface_assessment') {
           const checks = Array.isArray(result.results) ? result.results : [];
           pending.bubble.textContent = 'گزارش ارزیابی زنده Kali برای ' + (result.target || job.target) + '\n\n' +
@@ -514,7 +542,7 @@ document.getElementById('kaliDnsBtn').addEventListener('click', () => runKaliJob
 document.getElementById('kaliInventoryQuickBtn').addEventListener('click', () => runKaliJob('tool_inventory', 'بررسی موجودی ابزارهای Kali'));
 document.getElementById('kaliDnsQuickBtn').addEventListener('click', () => runKaliJob('passive_recon', 'شناسایی غیرفعال DNS'));
 document.getElementById('kaliPackagesQuickBtn').addEventListener('click', () => runKaliJob('package_inventory', 'فهرست بسته‌های نصب‌شده Kali'));
-document.getElementById('kaliLiveQuickBtn').addEventListener('click', () => runKaliJob('live_surface_assessment', 'اجرای ارزیابی زنده TCP، TLS و فناوری وب با Kali'));
+document.getElementById('kaliLiveQuickBtn').addEventListener('click', () => runKaliJob('autonomous_assessment', 'اجرای ارزیابی خودکار چندمرحله‌ای با Kali و تحلیل هوش مصنوعی'));
 sendBtn.addEventListener('click', sendMessage);
 assessmentBtn.addEventListener('click', runAssessment);
 input.addEventListener('input', resizeInput);
