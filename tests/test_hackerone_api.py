@@ -18,7 +18,7 @@ class HackerOneIntegrationTests(unittest.TestCase):
             "handle": "sample-program", "name": "Sample Program", "state": "active",
             "offers_bounties": True,
         }}]}
-        with patch.object(hackerone_api, "_get", new=AsyncMock(return_value=payload)):
+        with patch.object(hackerone_api, "_get_all", new=AsyncMock(return_value=payload["data"])):
             result = asyncio.run(hackerone_api.programs())
         self.assertEqual(result["programs"][0]["handle"], "sample-program")
         self.assertEqual(result["programs"][0]["name"], "Sample Program")
