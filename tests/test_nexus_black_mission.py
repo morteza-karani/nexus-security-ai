@@ -9,6 +9,7 @@ def test_nexus_black_mission_report_contains_plan_and_timing(monkeypatch):
     monkeypatch.setattr(kali_agent, "run_http_headers", lambda *args: {"status_code": 200, "headers": {}})
     monkeypatch.setattr(kali_agent, "run_live_surface_assessment", lambda *args: {"results": []})
     monkeypatch.setattr(kali_agent, "run_active_validation", lambda *args: {"classification": "test", "observations": [], "security_findings": [], "network_requests_made": 0})
+    monkeypatch.setattr(kali_agent, "run_active_validation", lambda *args: {"classification": "test", "observations": [], "security_findings": [], "network_requests_made": 0})
 
     report = kali_agent.run_autonomous_assessment(
         "https://authorized.example/",
@@ -51,7 +52,7 @@ def test_nexus_black_mission_continues_and_marks_partial_failure(monkeypatch):
     )
 
     assert report["mission_status"] == "partial"
-    assert report["completed_stages"] == 3
+    assert report["completed_stages"] == 4
     assert report["total_stages"] == 6
     assert report["stages"][1]["status"] == "failed"
     assert "synthetic test failure" in report["stages"][1]["error"]
