@@ -405,6 +405,18 @@ async function runKaliJob(tool, label) {
             '\nنمونه ابزارهای پیدا‌شده: ' + preview +
             '\nروش: ' + (result.discovery_method || 'PATH lookup') +
             '\nتوجه: فقط فایل‌های اجرایی فهرست شده‌اند؛ هیچ برنامه‌ای اجرا نشده و همه ابزارها هنوز آداپتور ندارند.';
+        } else if (tool === 'nexus_discovery') {
+          const ports = Array.isArray(result.open_ports) ? result.open_ports : [];
+          const web = Array.isArray(result.http_metadata) ? result.http_metadata : [];
+          const observations = Array.isArray(result.observations) ? result.observations : [];
+          pending.bubble.textContent = 'گزارش NEXUS Discovery Engine برای ' + (result.target || job.target) +
+            '\nIPهای عمومی: ' + (result.resolved_public_ips || []).join(', ') +
+            '\nپورت‌های باز مشاهده‌شده: ' + (ports.map(p => p.port + '/' + p.service_hint).join('، ') || 'موردی مشاهده نشد') +
+            '\nTLS: ' + (result.tls?.version || result.tls_error || 'بررسی نشد') +
+            '\nفراداده وب: ' + web.length + ' پاسخ' +
+            '\nمشاهدات نیازمند بررسی: ' + observations.length +
+            '\nمدت اجرا: ' + (result.duration_seconds ?? '?') + ' ثانیه' +
+            '\n\n' + (result.note || '');
         } else if (tool === 'live_surface_assessment') {
           const checks = Array.isArray(result.results) ? result.results : [];
           pending.bubble.textContent = 'گزارش ارزیابی زنده Kali برای ' + (result.target || job.target) + '\n\n' +
@@ -443,6 +455,7 @@ document.getElementById('kaliInventoryQuickBtn').addEventListener('click', () =>
 document.getElementById('kaliDnsQuickBtn').addEventListener('click', () => runKaliJob('passive_recon', 'شناسایی غیرفعال DNS'));
 document.getElementById('kaliPackagesQuickBtn').addEventListener('click', () => runKaliJob('package_inventory', 'فهرست بسته‌های نصب‌شده Kali'));
 document.getElementById('kaliLiveQuickBtn').addEventListener('click', () => runKaliJob('live_surface_assessment', 'اجرای ارزیابی زنده TCP، TLS و فناوری وب با Kali'));
+document.getElementById('kaliDiscoveryBtn').addEventListener('click', () => runKaliJob('nexus_discovery', 'اجرای موتور اختصاصی NEXUS Discovery'));
 sendBtn.addEventListener('click', sendMessage);
 assessmentBtn.addEventListener('click', runAssessment);
 input.addEventListener('input', resizeInput);
