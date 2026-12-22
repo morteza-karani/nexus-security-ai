@@ -89,6 +89,8 @@ def _program(item: dict) -> dict:
 async def assert_eligible_host(handle: str, host: str) -> dict:
     """Require an exact eligible root host from the selected program's live structured scope."""
     result = await program_scope(handle)
+    if result.get("submission_state") != "open":
+        raise HTTPException(status_code=403, detail="وضعیت ارسال گزارش برنامه در HackerOne باز نیست؛ اجرای ارزیابی از این مسیر متوقف شد.")
     wanted = host.lower().rstrip(".")
     for asset in result["assets"]:
         if not asset["eligible"]:
