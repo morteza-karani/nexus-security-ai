@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from nexus.engine import assessment_plan, authorize_exact_host, build_owasp_coverage, finding, score_findings
+from nexus.engine import assessment_plan, build_owasp_coverage, finding, score_findings
 
 app = FastAPI(title="NEXUS Security AI", version="0.7.0")
 app.add_middleware(
@@ -46,7 +46,7 @@ def initialize_nexus_api_database() -> None:
     if os.getenv("DATABASE_URL", "").strip():
         init_api_key_store()
 
-# Minimal in-memory rate limit; the target is additionally restricted by NEXUS_ALLOWED_TARGETS.
+# Minimal in-memory rate limit; each target is supplied and authorized per request.
 _assessment_last_run: dict[str, float] = {}
 
 
@@ -63,14 +63,6 @@ class ChatRequest(BaseModel):
 class AssessmentRequest(BaseModel):
     target: str = Field(min_length=3, max_length=253)
     authorization_confirmed: bool
-
-
-def _allowed_hosts() -> set[str]:
-    return {
-        item.strip().lower().rstrip(".")
-        for item in os.getenv("NEXUS_ALLOWED_TARGETS", "").split(",")
-        if item.strip()
-    }
 
 
 async def _public_dns_check(host: str) -> list[str]:
