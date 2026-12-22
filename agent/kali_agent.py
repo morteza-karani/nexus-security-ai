@@ -15,6 +15,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from lab_simulations import run_lab_exercise
+
 API = os.getenv("NEXUS_API_URL", "https://nexus-security-ai-cqwz.onrender.com").rstrip("/")
 TOKEN = os.getenv("NEXUS_AGENT_TOKEN", "").strip()
 POLL_SECONDS = 10
@@ -401,7 +403,10 @@ def main() -> None:
             status = "completed"
             try:
                 tool = job.get("tool")
-                if tool == "tool_inventory":
+                if tool == "lab_exercise":
+                    exercise = (job.get("tool_request") or {}).get("exercise", "all")
+                    result = run_lab_exercise(exercise)
+                elif tool == "tool_inventory":
                     result = discover_tools()
                 elif tool == "package_inventory":
                     result = discover_packages()
