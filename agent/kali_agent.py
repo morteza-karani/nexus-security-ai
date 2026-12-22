@@ -299,27 +299,59 @@ def run_live_surface_assessment(target: str, scope_host: str, authorization_conf
 
 
 def run_autonomous_assessment(target: str, scope_host: str, authorization_confirmed: bool) -> dict:
-    """Orchestrate the fixed, low-impact live checks and return bounded evidence."""
+    """Run a bounded, exact-scope mission and return a structured mission report."""
     validate_scoped_target(target, scope_host, authorization_confirmed)
+    mission_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:10]
+    started_at = datetime.now(timezone.utc)
+    started_clock = time.monotonic()
+    plan = [
+        {"stage": "dns_recon", "purpose": "Collect public DNS records for the exact authorized host."},
+        {"stage": "http_headers", "purpose": "Inspect HTTP response headers without submitting data."},
+        {"stage": "live_surface", "purpose": "Run bounded TCP/TLS/web fingerprint checks and HEAD-only exposure metadata checks."},
+    ]
+    runners = {
+        "dns_recon": run_passive_recon,
+        "http_headers": run_http_headers,
+        "live_surface": run_live_surface_assessment,
+    }
     stages = []
-    for name, runner in (
-        ("dns_recon", run_passive_recon),
-        ("http_headers", run_http_headers),
-        ("live_surface", run_live_surface_assessment),
-    ):
+    for item in plan:
+        name = item["stage"]
+        stage_started = time.monotonic()
         try:
-            evidence = runner(target, scope_host, authorization_confirmed)
-            stages.append({"stage": name, "status": "completed", "evidence": evidence})
+            evidence = runners[name](target, scope_host, authorization_confirmed)
+            stages.append({
+                "stage": name, "purpose": item["purpose"], "status": "completed",
+                "duration_seconds": round(time.monotonic() - stage_started, 3),
+                "evidence": evidence,
+            })
         except Exception as exc:
-            stages.append({"stage": name, "status": "failed", "error": str(exc)[:500]})
+            stages.append({
+                "stage": name, "purpose": item["purpose"], "status": "failed",
+                "duration_seconds": round(time.monotonic() - stage_started, 3),
+                "error": str(exc)[:500],
+            })
     completed = sum(1 for stage in stages if stage["status"] == "completed")
+    finished_at = datetime.now(timezone.utc)
     return {
+        "mission_id": mission_id,
+        "mission_status": "completed" if completed == len(plan) else "partial",
+        "agent": "NEXUS-BLACK",
         "target": scope_host,
-        "workflow": "NEXUS autonomous bounded assessment v1",
+        "started_at": started_at.isoformat(),
+        "finished_at": finished_at.isoformat(),
+        "duration_seconds": round(time.monotonic() - started_clock, 3),
+        "workflow": "NEXUS-BLACK controlled autonomous assessment v1",
+        "plan": plan,
         "stages": stages,
         "completed_stages": completed,
-        "total_stages": len(stages),
-        "interpretation": "Automated live reconnaissance and configuration assessment only. No exploit execution, credential attacks, data extraction, state changes, or out-of-scope discovery.",
+        "total_stages": len(plan),
+        "decision_summary": (
+            "All planned safe checks completed. Evidence is ready for AI triage."
+            if completed == len(plan)
+            else "Mission completed partially; inspect failed stages and rerun only after reviewing scope and connectivity."
+        ),
+        "interpretation": "Automated live reconnaissance and configuration assessment only. The agent does not choose public targets, exploit vulnerabilities, attempt credentials, extract data, alter state, evade detection, or test outside the exact authorized host.",
     }
 
 
@@ -456,7 +488,7 @@ def run_lab_exercise(exercise: str, workspace: Path | None = None) -> dict:
 def main() -> None:
     if not TOKEN:
         raise SystemExit("Set NEXUS_AGENT_TOKEN before starting the agent.")
-    print("NEXUS Kali Agent connected. Ctrl+C to stop.")
+    print("NEXUS-BLACK ONLINE | controlled autonomous security agent")\n    print("Mission policy: exact authorized host only; no exploitation, persistence, stealth, or data extraction.")\n    print("Waiting for an approved mission. Ctrl+C to stop.")
     print("Tool discovery: dynamic PATH enumeration; no tool is launched.")
     while True:
         try:
