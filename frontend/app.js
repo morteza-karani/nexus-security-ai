@@ -232,11 +232,7 @@ async function runToolBuilderRequest(message, request) {
     return;
   }
   const target = targetInput.value.trim();
-  const program_handle = hackeroneProgram?.value || '';
-  if (!program_handle) {
-    notify('ابتدا برنامه HackerOne را انتخاب و Scope زنده آن را بارگذاری کن.');
-    return;
-  }
+  const program_handle = hackeroneProgram?.value || null;
   if (!target) {
     notify('ابتدا دامنه مجاز را در کادر هدف وارد کن.');
     return;
@@ -336,11 +332,7 @@ async function runAssessment() {
     return;
   }
   const target = targetInput.value.trim();
-  const program_handle = hackeroneProgram?.value || '';
-  if (!program_handle) {
-    notify('ابتدا برنامه HackerOne و Scope زنده آن را انتخاب کن.');
-    return;
-  }
+  const program_handle = hackeroneProgram?.value || null;
   if (!target) {
     notify('دامنه هدف را وارد کن.');
     targetInput.focus();
