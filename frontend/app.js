@@ -139,29 +139,19 @@ async function checkHealth() {
 }
 
 function parseToolBuildRequest(message) {
-  const match = message.match(/(?:ابزار|tool)\s+([A-Za-z0-9_.+-]+)\s*(?:را\s*)?(?:بساز|اضافه\s*کن|آماده\s*کن)/i)
-    || message.match(/(?:بساز|اضافه\s*کن|آماده\s*کن)\s+(?:ابزار\s+)?([A-Za-z0-9_.+-]+)/i);
-  if (!match) return null;
-  let executable = match[1].toLowerCase();
-  const aliases = { metasploit: 'msfconsole', zap: 'zaproxy', burp: 'burpsuite', 'testssl': 'testssl.sh', volatility: 'volatility3', radare: 'radare2', theharvester: 'theHarvester' };
-  executable = aliases[executable] || executable;
-  const groups = {
-    recon: ['amass','subfinder','assetfinder','dnsx','httpx','naabu','gau','katana','whois','dig','dnsrecon','theharvester'],
-    web: ['whatweb','nuclei','nikto','sqlmap','wpscan','ffuf','gobuster','feroxbuster','dirsearch','dalfox','arjun','zaproxy','burpsuite'],
-    network: ['nmap','masscan','rustscan','nc','netcat','socat','tcpdump','tshark','wireshark','ettercap'],
-    tls: ['sslscan','testssl.sh','sslyze','openssl'],
-    frameworks: ['msfconsole','msfvenom','searchsploit','beef-xss'],
-    password_audit: ['john','hashcat','hydra','medusa','enum4linux-ng','smbclient'],
-    forensics: ['autopsy','volatility3','binwalk','foremost','exiftool','yara'],
-    mobile: ['jadx','frida','objection','adb','apktool'],
-    analysis: ['ghidra','gdb','radare2','rizin','checksec','strings','readelf','objdump']
-  };
-  const category = Object.keys(groups).find(key => groups[key].includes(executable)) || 'other';
-  return { name: executable.replace(/[^a-z0-9_.-]/g, '-'), executable, category, description: message.slice(0, 500) };
+  const value = message.trim();
+  if (value.startsWith('/')) {
+    const request = value.replace(/^\/+/, '').trim();
+    return request ? { request } : null;
+  }
+  if (/^(?:ابزار|tool)\s+.+\s+(?:بساز|اضافه\s*کن|آماده\s*کن)$/i.test(value)) {
+    return { request: value };
+  }
+  return null;
 }
 async function runToolBuilderRequest(message, request) {
   if (!authorizationCheck.checked) {
-    notify('برای اتصال درخواست ساخت به Kali، ابتدا مجوز هدف را تأیید کن.');
+    notify('برای ساخت و ثبت طرح ابزار، ابتدا مجوز هدف را تأیید کن.');
     addMessage(message, 'user');
     addMessage('ساخت ابزار شروع نشد؛ تأیید مجوز لازم است.', 'assistant');
     return;
@@ -175,17 +165,18 @@ async function runToolBuilderRequest(message, request) {
   busy = true;
   sendBtn.disabled = true;
   addMessage(message, 'user');
-  const pending = addMessage('درخواست ساخت مشخصات ابزار به Kali Agent ارسال می‌شود…', 'assistant');
+  const pending = addMessage('درخواست به مدل هوش مصنوعی ارسال می‌شود تا طرح ابزار را بسازد و اعتبارسنجی کند…', 'assistant');
   try {
     const response = await fetch('/api/agent/build-tool', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...request, target, authorization_confirmed: true })
+      body: JSON.stringify({ request: request.request, target, authorization_confirmed: true })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'ثبت درخواست ساخت ابزار ناموفق بود.');
+    const blueprint = data.blueprint || {};
     const jobId = data.job.job_id;
-    pending.bubble.textContent = 'درخواست ثبت شد؛ منتظر ساخت Manifest و آداپتور اولیه روی Kali هستم…';
+    pending.bubble.textContent = 'طرح «' + (blueprint.name || 'ابزار جدید') + '» ساخته شد؛ منتظر اعتبارسنجی و ثبت در Kali هستم…';
     let completed = false;
     for (let attempt = 0; attempt < 90; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 2000));
@@ -197,17 +188,17 @@ async function runToolBuilderRequest(message, request) {
       if (job.status === 'completed') {
         const result = job.result || {};
         pending.bubble.textContent =
-          'فرایند آماده‌سازی ابزار در Kali انجام شد.\n' +
-          'ابزار: ' + (result.name || request.name) + '\n' +
-          'فایل اجرایی: ' + (result.executable || request.executable) + '\n' +
-          'دسته: ' + (result.category || request.category) + '\n' +
-          'نصب است: ' + (result.installed ? 'بله' : 'خیر') + '\n' +
+          'طرح ابزار با موفقیت اعتبارسنجی و در رجیستری Kali ذخیره شد.\n' +
+          'نام: ' + (result.name || blueprint.name || 'نامشخص') + '\n' +
+          'توضیح: ' + (result.description || blueprint.description || '') + '\n' +
+          'مراحل: ' + (result.step_count ?? (blueprint.steps || []).length) + '\n' +
+          'دسته: ' + (result.category || blueprint.category || 'other') + '\n' +
           'وضعیت: ' + (result.readiness || 'نامشخص') + '\n' +
-          'Manifest: ' + (result.manifest_path || 'نامشخص') + '\n' +
-          'قالب آداپتور: ' + (result.adapter_scaffold_path || 'نامشخص') + '\n' +
-          'اجرا فعال است: خیر\n' + (result.note || '');
+          'فایل رجیستری: ' + (result.blueprint_path || 'نامشخص') + '\n' +
+          'اجرا: غیرفعال تا پیاده‌سازی آداپتور ثابت، آزمون و بازبینی انسانی.\n' +
+          (result.note || '');
         completed = true;
-        notify('Manifest و قالب آداپتور روی Kali ساخته شدند.');
+        notify('طرح ابزار هوشمند ساخته و ثبت شد.');
         break;
       }
     }
@@ -222,7 +213,6 @@ async function runToolBuilderRequest(message, request) {
     input.focus();
   }
 }
-
 async function sendMessage() {
   const value = input.value.trim();
   if (!value || busy) return;
