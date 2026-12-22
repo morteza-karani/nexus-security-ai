@@ -8,6 +8,27 @@ A Persian-first, multi-agent assistant for **authorized security research and re
 
 The app does not claim to perform live scans. Security testing tools are not connected yet.
 
+
+## NEXUS-BLACK — controlled autonomous assessment
+
+NEXUS-BLACK is the autonomous assessment profile and mission-reporting mode.
+It plans a fixed sequence of bounded checks against the exact HTTPS host
+submitted and confirmed by the operator:
+
+1. Public DNS metadata.
+2. HTTP response headers.
+3. Bounded TCP/TLS/web fingerprinting and HEAD-only exposure metadata.
+
+Each mission returns a unique mission ID, timestamps, per-stage duration,
+completed/failed status, evidence, and a decision summary. The Kali agent prints
+`NEXUS-BLACK ONLINE` when it starts and waits for an approved mission.
+
+It does **not** choose arbitrary public targets or implement exploitation,
+credential attacks, keylogging, trojans, persistence, stealth, log wiping,
+denial-of-service, data extraction, or out-of-scope testing. AI-designed tool
+blueprints remain declarative until a reviewed fixed adapter and tests exist.
+The agent VM must be running and connected for live missions.
+
 ## Run locally (Windows CMD)
 
 Requires Python 3.11 or newer.
