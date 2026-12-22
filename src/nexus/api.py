@@ -5,6 +5,9 @@ import asyncio
 import ipaddress
 import os
 import socket
+import secrets
+import uuid
+from collections import deque
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
@@ -358,6 +361,99 @@ async def chat(request: ChatRequest) -> dict:
         raise HTTPException(status_code=502, detail="پاسخ ارائه‌دهنده مدل قابل‌خواندن نبود.") from exc
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail="ارتباط با ارائه‌دهنده مدل برقرار نشد.") from exc
+
+
+# Single-process MVP queue. Jobs are intentionally volatile and bounded.
+_agent_jobs: dict[str, dict] = {}
+_agent_pending: deque[str] = deque()
+_AGENT_MAX_QUEUE = 50
+
+
+class AgentJobRequest(BaseModel):
+    target: str = Field(min_length=3, max_length=253)
+    tool: Literal["http_headers"] = "http_headers"
+    authorization_confirmed: bool
+
+
+class AgentResultRequest(BaseModel):
+    job_id: str = Field(min_length=1, max_length=64)
+    status: Literal["completed", "failed"]
+    result: dict = Field(default_factory=dict)
+
+
+def _require_agent_token(request: Request) -> None:
+    expected = os.getenv("NEXUS_AGENT_TOKEN", "").strip()
+    supplied = request.headers.get("authorization", "")
+    if not expected or not supplied.startswith("Bearer ") or not secrets.compare_digest(supplied[7:], expected):
+        raise HTTPException(status_code=401, detail="Agent authentication failed.")
+
+
+@app.post("/api/agent/jobs")
+async def create_agent_job(payload: AgentJobRequest, request: Request) -> dict:
+    _require_agent_token(request)
+    if not payload.authorization_confirmed:
+        raise HTTPException(status_code=403, detail="برای اجرای بررسی، مجوز هدف باید تأیید شود.")
+    host = payload.target.strip().lower().rstrip(".")
+    try:
+        allowed = authorize_exact_host(host, _allowed_hosts())
+    except ValueError:
+        allowed = False
+    if not allowed:
+        raise HTTPException(status_code=403, detail="هدف خارج از فهرست مجاز NEXUS است.")
+    if len(_agent_pending) >= _AGENT_MAX_QUEUE:
+        raise HTTPException(status_code=429, detail="صف Agent پر است؛ بعداً دوباره تلاش کن.")
+    job_id = uuid.uuid4().hex
+    job = {
+        "job_id": job_id,
+        "tool": payload.tool,
+        "target": f"https://{host}/",
+        "status": "queued",
+    }
+    _agent_jobs[job_id] = job
+    _agent_pending.append(job_id)
+    return {"accepted": True, "job": job}
+
+
+@app.get("/api/agent/poll")
+async def poll_agent(request: Request) -> dict:
+    _require_agent_token(request)
+    while _agent_pending:
+        job_id = _agent_pending.popleft()
+        job = _agent_jobs.get(job_id)
+        if job and job["status"] == "queued":
+            job["status"] = "running"
+            return {"job": job}
+    return {"job": None, "wait_seconds": 10}
+
+
+@app.post("/api/agent/result")
+async def submit_agent_result(payload: AgentResultRequest, request: Request) -> dict:
+    _require_agent_token(request)
+    job = _agent_jobs.get(payload.job_id)
+    if not job or job["status"] != "running":
+        raise HTTPException(status_code=404, detail="Job not found or no longer active.")
+    safe_result = payload.result
+    # Keep only bounded, non-body evidence from the fixed tool.
+    if job["tool"] == "http_headers":
+        safe_result = {
+            "status_code": safe_result.get("status_code"),
+            "headers": {
+                str(k)[:100]: str(v)[:1000]
+                for k, v in list((safe_result.get("headers") or {}).items())[:40]
+            },
+            "error": str(safe_result.get("error", ""))[:500] or None,
+        }
+    job.update({"status": payload.status, "result": safe_result})
+    return {"accepted": True, "job_id": payload.job_id, "status": job["status"]}
+
+
+@app.get("/api/agent/jobs/{job_id}")
+async def get_agent_job(job_id: str, request: Request) -> dict:
+    _require_agent_token(request)
+    job = _agent_jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    return {"job": job}
 
 
 @app.get("/")
