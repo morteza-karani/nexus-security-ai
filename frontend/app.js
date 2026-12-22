@@ -120,7 +120,7 @@ async function runAssessment() {
     const evidenceText = findings.length
       ? findings.map((f, i) => (i + 1) + '. [' + f.severity.toUpperCase() + '] ' + f.title + ' (' + f.path + ')\nشواهد: ' + f.evidence + '\nاثر: ' + f.impact).join('\n\n')
       : 'در بررسی‌های محدود این مرحله یافته‌ای ثبت نشد.';
-    const toolText = data.summary + '\n\nمسیرهای بررسی‌شده: ' +
+    const risk = data.risk_summary ? '\nشاخص ریسک: ' + data.risk_summary.risk_indicator + ' | موارد نیازمند بازبینی: ' + data.risk_summary.needs_manual_validation_count : '';\n    const toolText = data.summary + risk + '\n\nمسیرهای بررسی‌شده: '
       data.observations.map(x => x.path + ' → HTTP ' + x.status_code).join(' | ') +
       '\n\nیافته‌ها:\n' + evidenceText +
       '\n\nمحدودیت: ' + data.limitations;
@@ -188,6 +188,6 @@ document.getElementById('newChat').addEventListener('click', () => {
 document.getElementById('openSidebar').addEventListener('click', () => sidebar.classList.add('open'));
 document.getElementById('closeSidebar').addEventListener('click', () => sidebar.classList.remove('open'));
 document.getElementById('attachBtn').addEventListener('click', () => notify('امکان پیوست فایل در مرحله بعد اضافه می‌شود.'));
-document.getElementById('aboutBtn').addEventListener('click', () => notify('NEXUS 0.3 — دستیار تحلیل امنیتی با ابزار ارزیابی زنده محدود'));
-document.getElementById('agentsNav').addEventListener('click', () => notify('عامل‌های تخصصی پیشرفته در مرحله بعد اضافه می‌شوند.'));
+document.getElementById('aboutBtn').addEventListener('click', () => notify('NEXUS 0.5 — موتور تصمیم‌گیری ارزیابی امنیتی و جمع‌آوری شواهد'));
+document.getElementById('agentsNav').addEventListener('click', () => { input.value = 'نقش موتور ارزیابی NEXUS، Scope مجاز، برنامه آزمون و یافته‌های قابل اثبات را برایم توضیح بده.'; resizeInput(); input.focus(); });
 checkHealth();
