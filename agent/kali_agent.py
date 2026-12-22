@@ -114,7 +114,7 @@ def discover_packages() -> dict:
         raise RuntimeError((completed.stderr or "dpkg-query failed")[:400])
     rows = []
     for line in (completed.stdout or "").splitlines():
-        parts = line.split("\\t", 1)
+        parts = line.split("\t", 1)
         if len(parts) == 2 and parts[0]:
             rows.append({"name": parts[0][:160], "version": parts[1][:120]})
     rows.sort(key=lambda item: item["name"].casefold())
