@@ -89,3 +89,50 @@ def test_kali_agent_tool_inventory_is_authenticated_and_bounded(monkeypatch):
     }
     assert "path" not in saved["result"]["inventory"][0]
     assert client.get("/api/agent/poll").status_code == 401
+
+
+
+def test_kali_passive_recon_job_is_authenticated_and_sanitized(monkeypatch):
+    from nexus import api
+
+    monkeypatch.setenv("NEXUS_AGENT_TOKEN", "test-agent-token")
+    monkeypatch.setenv("NEXUS_ALLOWED_TARGETS", "app.heavendesigns.in")
+    api._agent_jobs.clear()
+    api._agent_pending.clear()
+    headers = {"Authorization": "Bearer test-agent-token"}
+
+    created = client.post(
+        "/api/agent/jobs",
+        headers=headers,
+        json={
+            "target": "app.heavendesigns.in",
+            "tool": "passive_recon",
+            "authorization_confirmed": True,
+        },
+    )
+    assert created.status_code == 200
+    job_id = created.json()["job"]["job_id"]
+    client.get("/api/agent/poll", headers=headers)
+
+    submitted = client.post(
+        "/api/agent/result",
+        headers=headers,
+        json={
+            "job_id": job_id,
+            "status": "completed",
+            "result": {
+                "records": [
+                    {"record_type": "A", "output": "203.0.113.10", "returncode": 0, "secret": "drop"},
+                    {"record_type": "TXT", "output": "v=spf1 ...", "returncode": 0},
+                ],
+                "ignored": "drop",
+            },
+        },
+    )
+    assert submitted.status_code == 200
+    saved = client.get(f"/api/agent/jobs/{job_id}", headers=headers).json()["job"]
+    assert saved["result"]["records"][0] == {
+        "record_type": "A", "output": "203.0.113.10", "returncode": 0
+    }
+    assert "ignored" not in saved["result"]
+    assert client.get("/api/agent/poll").status_code == 401
