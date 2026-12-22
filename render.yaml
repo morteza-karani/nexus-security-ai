@@ -12,5 +12,9 @@ services:
         sync: false
       - key: NEXUS_API_KEY
         sync: false
+      - key: NEXUS_API_ADMIN_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
       - key: NEXUS_MODEL
         sync: false
