@@ -636,6 +636,26 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
                              "output": str(item.get("output", ""))[:1500]}
                             for item in evidence.get("records", [])[:5] if isinstance(item, dict)
                         ]}
+                    elif isinstance(evidence.get("hardening_findings"), list):
+                        evidence = {
+                            "http_status": evidence.get("http_status"),
+                            "classification": str(evidence.get("classification", ""))[:80],
+                            "network_requests_made": min(max(int(evidence.get("network_requests_made", 0)), 0), 0),
+                            "observations": evidence.get("observations", [])[:12] if isinstance(evidence.get("observations"), list) else [],
+                            "hardening_findings": [
+                                {
+                                    "type": str(item.get("type", ""))[:40],
+                                    "title": str(item.get("title", ""))[:160],
+                                    "severity": str(item.get("severity", "info"))[:20],
+                                    "confidence": str(item.get("confidence", "low"))[:20],
+                                    "evidence": str(item.get("evidence", ""))[:500],
+                                    "interpretation": str(item.get("interpretation", ""))[:500],
+                                    "validation_required": bool(item.get("validation_required", True)),
+                                }
+                                for item in evidence.get("hardening_findings", [])[:12] if isinstance(item, dict)
+                            ],
+                            "note": str(evidence.get("note", ""))[:500],
+                        }
                     else:
                         evidence = {"summary": str(evidence)[:1000]}
                 safe_stages.append({
