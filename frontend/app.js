@@ -232,7 +232,7 @@ async function runKaliJob(tool, label) {
 
   welcome.hidden = true;
   busy = true;
-  const buttons = ['kaliInventoryBtn', 'kaliDnsBtn', 'kaliInventoryQuickBtn', 'kaliDnsQuickBtn'].map(id => document.getElementById(id)).filter(Boolean);
+  const buttons = ['kaliInventoryBtn', 'kaliDnsBtn', 'kaliInventoryQuickBtn', 'kaliDnsQuickBtn', 'kaliPackagesQuickBtn'].map(id => document.getElementById(id)).filter(Boolean);
   buttons.forEach(button => { button.disabled = true; });
   addMessage(label + ' برای ' + target, 'user');
   const pending = addMessage('درخواست به Kali Agent ارسال می‌شود…', 'assistant');
@@ -257,7 +257,13 @@ async function runKaliJob(tool, label) {
       const job = statusData.job;
       if (job.status === 'completed') {
         const result = job.result || {};
-        if (tool === 'tool_inventory') {
+        if (tool === 'package_inventory') {
+          const packages = Array.isArray(result.packages) ? result.packages : [];
+          const preview = packages.slice(0, 100).map(item => item.name + ' — ' + item.version).join('\\n');
+          pending.bubble.textContent = 'فهرست بسته‌های نصب‌شده Kali\\nتعداد کل: ' + (result.installed_package_count ?? packages.length) +
+            '\\nنمایش‌داده‌شده: ' + packages.length + (result.truncated ? '\\nفهرست به ۲۵۰۰ بسته محدود شده است.' : '') +
+            '\\nروش: ' + (result.discovery_method || 'dpkg-query') + '\\n\\n۱۰۰ بسته اول:\\n' + preview;
+        } else if (tool === 'tool_inventory') {
           const inventory = Array.isArray(result.inventory) ? result.inventory : [];
           const byCategory = {};
           inventory.forEach(item => { if (item.installed) byCategory[item.category || 'other'] = (byCategory[item.category || 'other'] || 0) + 1; });
@@ -304,6 +310,7 @@ document.getElementById('kaliInventoryBtn').addEventListener('click', () => runK
 document.getElementById('kaliDnsBtn').addEventListener('click', () => runKaliJob('passive_recon', 'شناسایی غیرفعال DNS'));
 document.getElementById('kaliInventoryQuickBtn').addEventListener('click', () => runKaliJob('tool_inventory', 'بررسی موجودی ابزارهای Kali'));
 document.getElementById('kaliDnsQuickBtn').addEventListener('click', () => runKaliJob('passive_recon', 'شناسایی غیرفعال DNS'));
+document.getElementById('kaliPackagesQuickBtn').addEventListener('click', () => runKaliJob('package_inventory', 'فهرست بسته‌های نصب‌شده Kali'));
 sendBtn.addEventListener('click', sendMessage);
 assessmentBtn.addEventListener('click', runAssessment);
 input.addEventListener('input', resizeInput);
