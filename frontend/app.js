@@ -120,7 +120,8 @@ async function runAssessment() {
     const evidenceText = findings.length
       ? findings.map((f, i) => (i + 1) + '. [' + f.severity.toUpperCase() + '] ' + f.title + ' (' + f.path + ')\nشواهد: ' + f.evidence + '\nاثر: ' + f.impact).join('\n\n')
       : 'در بررسی‌های محدود این مرحله یافته‌ای ثبت نشد.';
-    const risk = data.risk_summary ? '\nشاخص ریسک: ' + data.risk_summary.risk_indicator + ' | موارد نیازمند بازبینی: ' + data.risk_summary.needs_manual_validation_count : '';\n    const toolText = data.summary + risk + '\n\nمسیرهای بررسی‌شده: '
+    const risk = data.risk_summary ? '\nشاخص ریسک: ' + data.risk_summary.risk_indicator + ' | موارد نیازمند بازبینی: ' + data.risk_summary.needs_manual_validation_count : '';
+    const toolText = data.summary + risk + '\n\nمسیرهای بررسی‌شده: ' +
       data.observations.map(x => x.path + ' → HTTP ' + x.status_code).join(' | ') +
       '\n\nیافته‌ها:\n' + evidenceText +
       '\n\nمحدودیت: ' + data.limitations;
