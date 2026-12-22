@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import logging
 import os
 import re
 import socket
@@ -22,6 +23,7 @@ from pydantic import BaseModel, Field
 from nexus.engine import assessment_plan, build_owasp_coverage, finding, score_findings
 
 app = FastAPI(title="NEXUS Security AI", version="0.7.0")
+provider_logger = logging.getLogger("nexus.providers")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -462,6 +464,25 @@ async def chat(request: ChatRequest) -> dict:
             }
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
             last_error = exc
+            status_code = None
+            detail = ""
+            if isinstance(exc, httpx.HTTPStatusError):
+                status_code = exc.response.status_code
+                # Provider error bodies can echo request data; keep a bounded,
+                # redacted diagnostic only and never log authorization headers.
+                detail = exc.response.text[:1200]
+            else:
+                detail = str(exc)[:1200]
+            detail = re.sub(r"(?i)(bearer\\s+)[^\\s,;]+", r"\\1[REDACTED]", detail)
+            detail = re.sub(r"(?i)(api[_ -]?key|token|secret)(\\s*[:=]\\s*)[^\\s,;\\"']+", r"\\1\\2[REDACTED]", detail)
+            provider_logger.warning(
+                "Chat provider failed provider=%s model=%s error_type=%s status=%s detail=%s",
+                provider.get("name", "unknown"),
+                provider.get("model", "unknown"),
+                type(exc).__name__,
+                status_code,
+                detail.replace("\\n", " ")[:500],
+            )
             continue
     if isinstance(last_error, httpx.TimeoutException):
         message = "پاسخ مدل در مهلت تعیین‌شده دریافت نشد؛ بعداً دوباره تلاش کن."
