@@ -18,12 +18,13 @@ def test_nexus_black_mission_report_contains_plan_and_timing(monkeypatch):
     assert report["agent"] == "NEXUS-BLACK"
     assert report["mission_status"] == "completed"
     assert report["target"] == "authorized.example"
-    assert report["completed_stages"] == report["total_stages"] == 3
+    assert report["completed_stages"] == report["total_stages"] == 4
     assert len(report["mission_id"]) >= 20
     assert report["duration_seconds"] >= 0
     assert [stage["stage"] for stage in report["stages"]] == [
         "dns_recon",
         "http_headers",
+        "http_security_posture",
         "live_surface",
     ]
     assert all(stage["status"] == "completed" for stage in report["stages"])
@@ -48,7 +49,36 @@ def test_nexus_black_mission_continues_and_marks_partial_failure(monkeypatch):
 
     assert report["mission_status"] == "partial"
     assert report["completed_stages"] == 2
-    assert report["total_stages"] == 3
+    assert report["total_stages"] == 4
     assert report["stages"][1]["status"] == "failed"
     assert "synthetic test failure" in report["stages"][1]["error"]
-    assert report["stages"][2]["status"] == "completed"
+    assert report["stages"][2]["status"] == "failed"
+    assert report["stages"][3]["status"] == "completed"
+
+
+
+def test_http_security_posture_reports_hardening_gaps_without_claiming_vulnerability():
+    report = kali_agent.analyze_http_security_posture({
+        "status_code": 200,
+        "headers": {"Server": "example", "Strict-Transport-Security": "max-age=31536000"},
+    })
+
+    assert report["network_requests_made"] == 0
+    assert report["classification"] == "configuration_hardening_review"
+    titles = [item["title"] for item in report["hardening_findings"]]
+    assert "Missing HSTS response header" not in titles
+    assert "Missing CSP response header" in titles
+    assert all(item["type"] == "hardening_gap" for item in report["hardening_findings"])
+    assert all("not proof" in item["interpretation"] for item in report["hardening_findings"])
+
+
+def test_http_security_posture_checks_cookie_flags_conservatively():
+    report = kali_agent.analyze_http_security_posture({
+        "status_code": 200,
+        "headers": {"Set-Cookie": "session=abc; Path=/"},
+    })
+
+    titles = [item["title"] for item in report["hardening_findings"]]
+    assert "Cookie missing Secure attribute" in titles
+    assert "Cookie missing Httponly attribute" in titles
+    assert "Cookie missing Samesite attribute" in titles

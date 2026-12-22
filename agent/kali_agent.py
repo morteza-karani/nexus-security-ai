@@ -298,6 +298,64 @@ def run_live_surface_assessment(target: str, scope_host: str, authorization_conf
 
 
 
+def analyze_http_security_posture(header_evidence: dict) -> dict:
+    """Derive conservative hardening observations from already-captured response headers."""
+    if not isinstance(header_evidence, dict):
+        raise ValueError("HTTP header evidence must be an object.")
+    raw_headers = header_evidence.get("headers") or {}
+    if not isinstance(raw_headers, dict):
+        raise ValueError("HTTP headers are missing or malformed.")
+    headers = {str(key).strip().lower(): str(value).strip() for key, value in raw_headers.items()}
+    checks = (
+        ("strict-transport-security", "HSTS", "low", "HTTPS response did not include Strict-Transport-Security."),
+        ("content-security-policy", "CSP", "low", "Response did not include Content-Security-Policy."),
+        ("x-content-type-options", "MIME sniffing protection", "low", "Response did not include X-Content-Type-Options."),
+        ("referrer-policy", "Referrer policy", "info", "Response did not include Referrer-Policy."),
+        ("permissions-policy", "Permissions policy", "info", "Response did not include Permissions-Policy."),
+    )
+    observations = []
+    hardening_findings = []
+    for header, label, severity, explanation in checks:
+        present = bool(headers.get(header))
+        observations.append({"control": label, "header": header, "present": present})
+        if not present:
+            hardening_findings.append({
+                "type": "hardening_gap",
+                "title": f"Missing {label} response header",
+                "severity": severity,
+                "confidence": "high",
+                "evidence": f"HTTP status {header_evidence.get('status_code')}; header absent in captured response.",
+                "interpretation": explanation + " This is a hardening observation, not proof of an exploitable vulnerability.",
+                "validation_required": True,
+            })
+    set_cookie = headers.get("set-cookie", "")
+    if set_cookie:
+        cookie_parts = [part.strip().lower() for part in set_cookie.split(";")]
+        cookie_flags = {
+            "secure": "secure" in cookie_parts,
+            "httponly": "httponly" in cookie_parts,
+            "samesite": any(part.startswith("samesite=") for part in cookie_parts),
+        }
+        observations.append({"control": "Cookie attributes", "header": "set-cookie", "attributes": cookie_flags})
+        for flag, present in cookie_flags.items():
+            if not present:
+                hardening_findings.append({
+                    "type": "hardening_gap", "title": f"Cookie missing {flag.title()} attribute",
+                    "severity": "low", "confidence": "medium",
+                    "evidence": f"A Set-Cookie header was present; {flag} attribute was not visible.",
+                    "interpretation": "Review cookie purpose and browser requirements before changing attributes; HttpOnly/Secure/SameSite applicability depends on the cookie.",
+                    "validation_required": True,
+                })
+    return {
+        "http_status": header_evidence.get("status_code"),
+        "observations": observations,
+        "hardening_findings": hardening_findings,
+        "classification": "configuration_hardening_review",
+        "network_requests_made": 0,
+        "note": "These are conservative header-presence observations only. They are not confirmed vulnerabilities and do not assess application behavior.",
+    }
+
+
 def run_autonomous_assessment(target: str, scope_host: str, authorization_confirmed: bool) -> dict:
     """Run a bounded, exact-scope mission and return a structured mission report."""
     validate_scoped_target(target, scope_host, authorization_confirmed)
@@ -307,6 +365,7 @@ def run_autonomous_assessment(target: str, scope_host: str, authorization_confir
     plan = [
         {"stage": "dns_recon", "purpose": "Collect public DNS records for the exact authorized host."},
         {"stage": "http_headers", "purpose": "Inspect HTTP response headers without submitting data."},
+        {"stage": "http_security_posture", "purpose": "Derive evidence-backed HTTP hardening observations from the captured headers; no additional network requests."},
         {"stage": "live_surface", "purpose": "Run bounded TCP/TLS/web fingerprint checks and HEAD-only exposure metadata checks."},
     ]
     runners = {
@@ -319,7 +378,13 @@ def run_autonomous_assessment(target: str, scope_host: str, authorization_confir
         name = item["stage"]
         stage_started = time.monotonic()
         try:
-            evidence = runners[name](target, scope_host, authorization_confirmed)
+            if name == "http_security_posture":
+                previous = next((stage for stage in stages if stage["stage"] == "http_headers"), None)
+                if not previous or previous["status"] != "completed":
+                    raise RuntimeError("HTTP header evidence is unavailable; posture triage was not performed.")
+                evidence = analyze_http_security_posture(previous["evidence"])
+            else:
+                evidence = runners[name](target, scope_host, authorization_confirmed)
             stages.append({
                 "stage": name, "purpose": item["purpose"], "status": "completed",
                 "duration_seconds": round(time.monotonic() - stage_started, 3),
@@ -341,7 +406,7 @@ def run_autonomous_assessment(target: str, scope_host: str, authorization_confir
         "started_at": started_at.isoformat(),
         "finished_at": finished_at.isoformat(),
         "duration_seconds": round(time.monotonic() - started_clock, 3),
-        "workflow": "NEXUS-BLACK controlled autonomous assessment v1",
+        "workflow": "NEXUS-BLACK evidence-driven autonomous assessment v2",
         "plan": plan,
         "stages": stages,
         "completed_stages": completed,
