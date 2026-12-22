@@ -184,7 +184,7 @@ async function runKaliJob(tool, label) {
 
   welcome.hidden = true;
   busy = true;
-  const buttons = [document.getElementById('kaliInventoryBtn'), document.getElementById('kaliDnsBtn')];
+  const buttons = ['kaliInventoryBtn', 'kaliDnsBtn', 'kaliInventoryQuickBtn', 'kaliDnsQuickBtn'].map(id => document.getElementById(id)).filter(Boolean);
   buttons.forEach(button => { button.disabled = true; });
   addMessage(label + ' برای ' + target, 'user');
   const pending = addMessage('درخواست به Kali Agent ارسال می‌شود…', 'assistant');
@@ -248,6 +248,8 @@ async function runKaliJob(tool, label) {
 
 document.getElementById('kaliInventoryBtn').addEventListener('click', () => runKaliJob('tool_inventory', 'بررسی موجودی ابزارهای Kali'));
 document.getElementById('kaliDnsBtn').addEventListener('click', () => runKaliJob('passive_recon', 'شناسایی غیرفعال DNS'));
+document.getElementById('kaliInventoryQuickBtn').addEventListener('click', () => runKaliJob('tool_inventory', 'بررسی موجودی ابزارهای Kali'));
+document.getElementById('kaliDnsQuickBtn').addEventListener('click', () => runKaliJob('passive_recon', 'شناسایی غیرفعال DNS'));
 sendBtn.addEventListener('click', sendMessage);
 assessmentBtn.addEventListener('click', runAssessment);
 input.addEventListener('input', resizeInput);
