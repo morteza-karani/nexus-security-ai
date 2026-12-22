@@ -62,6 +62,7 @@ def test_kali_agent_tool_inventory_is_authenticated_and_bounded(monkeypatch):
         "/api/agent/jobs",
         headers=headers,
         json={
+            "program_handle": "test-program",
             "target": "app.heavendesigns.in",
             "tool": "tool_inventory",
             "authorization_confirmed": True,
