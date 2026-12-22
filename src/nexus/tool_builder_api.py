@@ -12,13 +12,12 @@ from pydantic import BaseModel, Field
 
 from nexus.api import _AGENT_MAX_QUEUE, _agent_jobs, _agent_pending, _chat_providers, _public_dns_check
 from nexus.tool_factory import blueprint_prompt, parse_blueprint_response
-from nexus.hackerone_api import assert_eligible_host
-
+ 
 router = APIRouter()
 
 
 class BuildToolRequest(BaseModel):
-    program_handle: str = Field(min_length=1, max_length=120)
+    program_handle: str | None = Field(default=None, min_length=1, max_length=120)
     target: str = Field(min_length=3, max_length=253)
     request: str = Field(min_length=3, max_length=3000)
     authorization_confirmed: bool
@@ -44,7 +43,9 @@ async def build_tool(payload: BuildToolRequest, request: Request) -> dict:
     if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
     await _public_dns_check(host)
-    await assert_eligible_host(payload.program_handle, host)
+    if payload.program_handle:
+        from nexus.hackerone_api import assert_eligible_host
+        await assert_eligible_host(payload.program_handle, host)
     if len(_agent_pending) >= _AGENT_MAX_QUEUE:
         raise HTTPException(status_code=429, detail="صف Agent پر است؛ بعداً دوباره تلاش کن.")
 
@@ -74,7 +75,7 @@ async def build_tool(payload: BuildToolRequest, request: Request) -> dict:
         "target": f"https://{host}/",
         "scope_host": host,
         "authorization_confirmed": True,
-        "authorization_method": "hackerone_live_structured_scope_plus_user_confirmation",
+        "authorization_method": "hackerone_live_scope_plus_user_confirmation" if payload.program_handle else "per_request_owner_or_authorized_operator_attestation",
         "program_handle": payload.program_handle,
         "tool_request": {"blueprint": blueprint},
         "status": "queued",
