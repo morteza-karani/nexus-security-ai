@@ -40,7 +40,7 @@ class HackerOneIntegrationTests(unittest.TestCase):
 
 
     def test_exact_eligible_host_is_required(self):
-        scope = {"assets": [
+        scope = {"submission_state": "open", "assets": [
             {"asset_identifier": "https://app.example.com/", "eligible": True},
             {"asset_identifier": "*.example.com", "eligible": True},
             {"asset_identifier": "blocked.example.com", "eligible": False},
