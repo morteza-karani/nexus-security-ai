@@ -434,7 +434,7 @@ _AGENT_MAX_QUEUE = 50
 
 class AgentJobRequest(BaseModel):
     target: str = Field(min_length=3, max_length=253)
-    tool: Literal["http_headers", "tool_inventory", "passive_recon", "package_inventory", "live_surface_assessment"] = "http_headers"
+    tool: Literal["http_headers", "tool_inventory", "passive_recon", "package_inventory", "live_surface_assessment", "nexus_discovery"] = "http_headers"
     authorization_confirmed: bool
 
 
@@ -577,6 +577,22 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
             "adapter_scaffold_path": str(safe_result.get("adapter_scaffold_path", ""))[:1000],
             "readiness": str(safe_result.get("readiness", "requested"))[:40],
             "execution_enabled": False,
+            "note": str(safe_result.get("note", ""))[:500],
+        }
+    elif job["tool"] == "nexus_discovery":
+        safe_result = {
+            "engine": "NEXUS Discovery Engine",
+            "engine_version": str(safe_result.get("engine_version", ""))[:32],
+            "target": str(safe_result.get("target", ""))[:253],
+            "resolved_public_ips": [str(x)[:64] for x in safe_result.get("resolved_public_ips", [])[:16]],
+            "open_ports": [{"port": int(x.get("port", 0)), "service_hint": str(x.get("service_hint", ""))[:40], "state": "open"} for x in safe_result.get("open_ports", [])[:32] if isinstance(x, dict)],
+            "tls": safe_result.get("tls") if isinstance(safe_result.get("tls"), dict) else None,
+            "tls_error": str(safe_result.get("tls_error", ""))[:240] or None,
+            "http_metadata": safe_result.get("http_metadata", [])[:8],
+            "observations": safe_result.get("observations", [])[:64],
+            "duration_seconds": min(float(safe_result.get("duration_seconds", 0)), 600),
+            "scope": str(safe_result.get("scope", ""))[:300],
+            "safety": safe_result.get("safety", {}),
             "note": str(safe_result.get("note", ""))[:500],
         }
     elif job["tool"] == "passive_recon":
