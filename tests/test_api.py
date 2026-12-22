@@ -146,13 +146,14 @@ def test_kali_passive_recon_job_is_authenticated_and_sanitized(monkeypatch):
 
 
 def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
-    from nexus import api
+    from nexus import api, agent_ui
     from nexus.agent_ui import _dispatch_last_run
 
     async def public_dns_stub(host):
         return ["203.0.113.10"]
 
     monkeypatch.setattr(api, "_public_dns_check", public_dns_stub)
+    monkeypatch.setattr(agent_ui, "_public_dns_check", public_dns_stub)
     monkeypatch.setenv("NEXUS_AGENT_TOKEN", "test-agent-token")
     api._agent_jobs.clear()
     api._agent_pending.clear()
