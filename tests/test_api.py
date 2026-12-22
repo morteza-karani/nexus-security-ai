@@ -102,7 +102,12 @@ def test_kali_agent_tool_inventory_is_authenticated_and_bounded(monkeypatch):
 
 
 def test_kali_passive_recon_job_is_authenticated_and_sanitized(monkeypatch):
-    from nexus import api
+    from nexus import api, hackerone_api
+
+    async def eligible_host_stub(handle, host):
+        return {"eligible": True, "asset_identifier": host}
+
+    monkeypatch.setattr(hackerone_api, "assert_eligible_host", eligible_host_stub)
 
     async def public_dns_stub(host):
         return ["203.0.113.10"]
@@ -117,6 +122,7 @@ def test_kali_passive_recon_job_is_authenticated_and_sanitized(monkeypatch):
         "/api/agent/jobs",
         headers=headers,
         json={
+            "program_handle": "test-program",
             "target": "app.heavendesigns.in",
             "tool": "passive_recon",
             "authorization_confirmed": True,
