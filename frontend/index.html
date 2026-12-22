@@ -52,9 +52,9 @@
         <div class="top-left">
           <button class="icon-btn menu-btn" id="openSidebar" aria-label="باز کردن منو">☰</button>
           <div class="mobile-brand">NEXUS <span>AI</span></div>
-          <div class="model-picker"><span class="status-dot"></span> NEXUS Security Analyst <span class="chevron">⌄</span></div>
+          <div class="model-picker"><span class="status-dot"></span> NEXUS-BLACK <span class="chevron">⌄</span></div>
         </div>
-        <div class="top-right"><span class="mode-label"><i></i> ارزیابی مجاز</span><button class="icon-btn" id="promptSettingsBtn" aria-label="تنظیم مغز عامل" title="تنظیم مغز عامل">⚙</button><button class="icon-btn" id="aboutBtn" aria-label="درباره">ⓘ</button></div>
+        <div class="top-right"><span class="mode-label"><i></i> عامل خودکار · محدوده مجاز</span><button class="icon-btn" id="promptSettingsBtn" aria-label="تنظیم مغز عامل" title="تنظیم مغز عامل">⚙</button><button class="icon-btn" id="aboutBtn" aria-label="درباره">ⓘ</button></div>
       </header>
       <nav id="kaliQuickActions" aria-label="ابزارهای Kali" style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;padding:9px 14px;background:#17181d;border-bottom:1px solid rgba(255,255,255,.075)">
         <button id="kaliInventoryQuickBtn" class="assessment-btn" style="width:auto;min-width:190px;height:36px;padding:0 16px"><span>⌘</span> بررسی ابزارهای Kali</button>
@@ -70,7 +70,7 @@
           <h1>امنیت را<br><em>با شواهد</em> بررسی کنیم</h1>
           <p class="welcome-copy">NEXUS می‌تواند آزمون‌های واقعی و محدود را روی هدف‌های مجاز اجرا کند، شواهد را جمع‌آوری کند و نتیجه را تحلیل کند.</p>
           <section class="assessment-card" aria-labelledby="assessmentTitle">
-            <div class="assessment-heading"><span class="assessment-icon">⌁</span><div><b id="assessmentTitle">ارزیابی زنده وب</b><small>نسخه ۰.۷ · هدف پویا در هر درخواست</small></div><span class="live-pill">LIVE</span></div>
+            <div class="assessment-heading"><span class="assessment-icon">⌁</span><div><b id="assessmentTitle">NEXUS-BLACK · مأموریت ارزیابی</b><small>برنامه‌ریزی مستقل · اجرای محدود · گزارش قابل ممیزی</small></div><span class="live-pill">LIVE</span></div>
             <div class="hackerone-scope-controls"><label for="hackeroneProgram">برنامه HackerOne</label><select id="hackeroneProgram"><option value="">بارگذاری برنامه‌ها از HackerOne…</option></select><label for="hackeroneAsset">دارایی‌های داخل Scope</label><select id="hackeroneAsset" disabled><option value="">ابتدا یک برنامه انتخاب کن</option></select><button id="loadHackerOneBtn" class="assessment-btn" type="button">↻ دریافت برنامه‌ها و Scope</button><p class="assessment-note" id="hackeroneScopeStatus">اختیاری: اگر اتصال HackerOne تنظیم شده باشد می‌توانی Scope را خودکار وارد کنی؛ در غیر این صورت آدرس هدف را دستی وارد کن.</p><details class="hackerone-policy"><summary>مشاهده Policy و موارد مستثنا</summary><pre id="hackeronePolicyText">هنوز Policy بارگذاری نشده است.</pre><ul id="hackeroneExclusions"></ul></details></div>
             <label for="targetInput">آدرس هدف (ورود دستی آزاد)</label>
             <input id="targetInput" type="url" value="" placeholder="https://your-authorized-domain.example" autocomplete="url">
@@ -102,7 +102,7 @@
       </footer>
     </main>
   </div>
-  <dialog class="prompt-dialog" id="promptDialog"><form method="dialog" class="prompt-panel"><div class="prompt-head"><div><b>تنظیم مغز NEXUS</b><small>شخصیت، تخصص، سبک تحلیل و زبان عامل را ویرایش کن.</small></div><button class="icon-btn" value="cancel" aria-label="بستن">×</button></div><label for="promptProfile">پروفایل مغز</label><select id="promptProfile" class="prompt-profile"><option value="general">دستیار عمومی امنیت</option><option value="bug_bounty">متخصص Bug Bounty</option><option value="web_app">تحلیلگر امنیت وب و API</option></select>
+  <dialog class="prompt-dialog" id="promptDialog"><form method="dialog" class="prompt-panel"><div class="prompt-head"><div><b>تنظیم مغز NEXUS</b><small>شخصیت، تخصص، سبک تحلیل و زبان عامل را ویرایش کن.</small></div><button class="icon-btn" value="cancel" aria-label="بستن">×</button></div><label for="promptProfile">پروفایل مغز</label><select id="promptProfile" class="prompt-profile"><option value="general">دستیار عمومی امنیت</option><option value="bug_bounty">متخصص Bug Bounty</option><option value="web_app">تحلیلگر امنیت وب و API</option><option value="nexus_black">NEXUS-BLACK · عامل خودکار کنترل‌شده</option></select>
   <label for="agentPrompt">System Prompt اختصاصی</label><textarea id="agentPrompt" rows="14" spellcheck="false"></textarea><p class="prompt-warning">این متن برای همین مرورگر ذخیره می‌شود. قوانین محدوده مجاز و محدودیت‌های امنیتی سمت سرور قابل حذف نیستند.</p><div class="prompt-actions"><button type="button" class="prompt-reset" id="resetPromptBtn">بازگردانی این پروفایل</button><button type="button" class="prompt-reset" id="exportPromptBtn">خروجی گرفتن</button><button type="button" class="prompt-reset" id="importPromptBtn">واردکردن فایل</button><input id="importPromptFile" type="file" accept="application/json,.json" hidden><button type="button" class="prompt-save" id="savePromptBtn">ذخیره تنظیمات</button></div></form></dialog>
   <div class="toast" id="toast" role="status"></div>
   <script src="/app.js"></script>
