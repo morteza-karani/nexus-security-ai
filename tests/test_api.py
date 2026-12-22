@@ -103,7 +103,6 @@ def test_kali_passive_recon_job_is_authenticated_and_sanitized(monkeypatch):
 
     monkeypatch.setattr(api, "_public_dns_check", public_dns_stub)
     monkeypatch.setenv("NEXUS_AGENT_TOKEN", "test-agent-token")
-    monkeypatch.setenv("NEXUS_ALLOWED_TARGETS", "app.heavendesigns.in")
     api._agent_jobs.clear()
     api._agent_pending.clear()
     headers = {"Authorization": "Bearer test-agent-token"}
@@ -155,7 +154,6 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
 
     monkeypatch.setattr(api, "_public_dns_check", public_dns_stub)
     monkeypatch.setenv("NEXUS_AGENT_TOKEN", "test-agent-token")
-    monkeypatch.setenv("NEXUS_ALLOWED_TARGETS", "app.heavendesigns.in")
     api._agent_jobs.clear()
     api._agent_pending.clear()
     _dispatch_last_run.clear()
