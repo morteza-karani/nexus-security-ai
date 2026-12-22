@@ -372,7 +372,7 @@ def analyze_live_surface_evidence(surface_evidence: dict) -> dict:
         tool = str(item.get("tool", ""))[:80]
         output = str(item.get("output", ""))[:12000]
         if tool == "nmap_tcp_top100":
-            for match in re.finditer(r"(?m)^\\s*(\\d{1,5})/tcp\\s+open\\s+([^\\s]+)(?:\\s+(.*))?$", output):
+            for match in re.finditer(r"(?m)^\s*(\d{1,5})/tcp\s+open\s+([^\s]+)(?:\s+(.*))?$", output):
                 port, service, detail = match.groups()
                 observations.append({
                     "type": "exposed_service", "port": int(port),
@@ -387,12 +387,12 @@ def analyze_live_surface_evidence(surface_evidence: dict) -> dict:
                 })
         elif tool == "sslscan_tls":
             tls_patterns = (
-                (r"(?i)\\bTLSv?1\\.0\\b|\\bTLS 1\\.0\\b", "Legacy TLS 1.0 appears supported", "medium"),
-                (r"(?i)\\bTLSv?1\\.1\\b|\\bTLS 1\\.1\\b", "Legacy TLS 1.1 appears supported", "low"),
-                (r"(?i)\\bSSLv?3\\b", "SSLv3 appears supported", "high"),
-                (r"(?i)\\bRC4\\b", "RC4 cipher appears in TLS scan output", "high"),
-                (r"(?i)\\b3DES\\b|\\bDES-CBC3\\b", "3DES cipher appears in TLS scan output", "medium"),
-                (r"(?i)certificate.*\\bexpired\\b|\\bexpired certificate\\b", "TLS certificate may be expired", "medium"),
+                (r"(?i)\bTLSv?1\.0\b|\bTLS 1\.0\b", "Legacy TLS 1.0 appears supported", "medium"),
+                (r"(?i)\bTLSv?1\.1\b|\bTLS 1\.1\b", "Legacy TLS 1.1 appears supported", "low"),
+                (r"(?i)\bSSLv?3\b", "SSLv3 appears supported", "high"),
+                (r"(?i)\bRC4\b", "RC4 cipher appears in TLS scan output", "high"),
+                (r"(?i)\b3DES\b|\bDES-CBC3\b", "3DES cipher appears in TLS scan output", "medium"),
+                (r"(?i)certificate.*\bexpired\b|\bexpired certificate\b", "TLS certificate may be expired", "medium"),
             )
             for pattern, title, severity in tls_patterns:
                 if re.search(pattern, output):
