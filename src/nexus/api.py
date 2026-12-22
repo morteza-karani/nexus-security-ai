@@ -171,7 +171,10 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.") from exc
     if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
-    from nexus.hackerone_api import assert_eligible_host\n    await assert_eligible_host(request.program_handle, host)\n\n    client_ip = http_request.client.host if http_request.client else "unknown"
+    from nexus.hackerone_api import assert_eligible_host
+    await assert_eligible_host(request.program_handle, host)
+
+    client_ip = http_request.client.host if http_request.client else "unknown"
     now = asyncio.get_running_loop().time()
     if now - _assessment_last_run.get(client_ip, 0) < 60:
         raise HTTPException(status_code=429, detail="برای جلوگیری از فشار روی سایت، بین ارزیابی‌ها ۶۰ ثانیه فاصله لازم است.")
