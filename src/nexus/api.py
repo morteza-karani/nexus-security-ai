@@ -453,6 +453,7 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
                         "name": str(item.get("name", ""))[:80],
                         "category": str(item.get("category", "other"))[:40],
                         "installed": bool(item.get("installed", False)),
+                        "adapter": str(item.get("adapter", "inventory_only"))[:40],
                     })
         safe_result = {"inventory": safe_items, "detected_count": sum(1 for item in safe_items if item["installed"])}
     elif job["tool"] == "passive_recon":
