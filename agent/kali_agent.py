@@ -356,8 +356,26 @@ def analyze_http_security_posture(header_evidence: dict) -> dict:
     }
 
 
+def select_next_assessment_stage(stages: list[dict], pending: list[dict]) -> tuple[dict | None, str]:
+    """Choose the next bounded stage from evidence and safety stop conditions."""
+    if not pending:
+        return None, "No pending stages remain."
+    completed_by_name = {item.get("stage"): item for item in stages}
+    headers = completed_by_name.get("http_headers")
+    if pending[0]["stage"] == "http_security_posture":
+        if not headers or headers.get("status") != "completed":
+            pending.pop(0)
+            return {"stage": "http_security_posture", "purpose": "Analyze captured HTTP security headers."}, "Skipped posture analysis because valid HTTP header evidence was unavailable."
+    if pending[0]["stage"] == "live_surface" and headers and headers.get("status") == "completed":
+        status_code = (headers.get("evidence") or {}).get("status_code")
+        if status_code in (429, 503):
+            pending.pop(0)
+            return {"stage": "live_surface", "purpose": "Run bounded TCP/TLS/web fingerprint checks."}, f"Skipped active surface checks because the target returned HTTP {status_code}; respecting rate/service protection."
+    return pending.pop(0), "Selected the next eligible fixed-scope stage using current mission evidence."
+
+
 def run_autonomous_assessment(target: str, scope_host: str, authorization_confirmed: bool) -> dict:
-    """Run a bounded, exact-scope mission and return a structured mission report."""
+    """Run an evidence-driven, bounded mission on one explicitly authorized host."""
     validate_scoped_target(target, scope_host, authorization_confirmed)
     mission_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:10]
     started_at = datetime.now(timezone.utc)
@@ -365,7 +383,7 @@ def run_autonomous_assessment(target: str, scope_host: str, authorization_confir
     plan = [
         {"stage": "dns_recon", "purpose": "Collect public DNS records for the exact authorized host."},
         {"stage": "http_headers", "purpose": "Inspect HTTP response headers without submitting data."},
-        {"stage": "http_security_posture", "purpose": "Derive evidence-backed HTTP hardening observations from the captured headers; no additional network requests."},
+        {"stage": "http_security_posture", "purpose": "Derive evidence-backed HTTP hardening observations from captured headers; no extra requests."},
         {"stage": "live_surface", "purpose": "Run bounded TCP/TLS/web fingerprint checks and HEAD-only exposure metadata checks."},
     ]
     runners = {
@@ -373,15 +391,32 @@ def run_autonomous_assessment(target: str, scope_host: str, authorization_confir
         "http_headers": run_http_headers,
         "live_surface": run_live_surface_assessment,
     }
+    pending = [dict(item) for item in plan]
     stages = []
-    for item in plan:
+    decisions = []
+    while pending:
+        item, decision = select_next_assessment_stage(stages, pending)
+        if item is None:
+            break
         name = item["stage"]
+        if name == "http_security_posture" and decision.startswith("Skipped"):
+            stages.append({
+                "stage": name, "purpose": item["purpose"], "status": "skipped",
+                "duration_seconds": 0, "error": decision,
+            })
+            decisions.append({"after_stage": "http_headers", "decision": "skip_http_security_posture", "reason": decision})
+            continue
+        if name == "live_surface" and decision.startswith("Skipped"):
+            stages.append({
+                "stage": name, "purpose": item["purpose"], "status": "skipped",
+                "duration_seconds": 0, "error": decision,
+            })
+            decisions.append({"after_stage": "http_headers", "decision": "stop_active_checks", "reason": decision})
+            continue
         stage_started = time.monotonic()
         try:
             if name == "http_security_posture":
                 previous = next((stage for stage in stages if stage["stage"] == "http_headers"), None)
-                if not previous or previous["status"] != "completed":
-                    raise RuntimeError("HTTP header evidence is unavailable; posture triage was not performed.")
                 evidence = analyze_http_security_posture(previous["evidence"])
             else:
                 evidence = runners[name](target, scope_host, authorization_confirmed)
@@ -390,33 +425,45 @@ def run_autonomous_assessment(target: str, scope_host: str, authorization_confir
                 "duration_seconds": round(time.monotonic() - stage_started, 3),
                 "evidence": evidence,
             })
+            decisions.append({
+                "after_stage": name,
+                "decision": "continue_with_next_eligible_stage",
+                "reason": "Stage completed; planner evaluated its evidence and safety stop conditions.",
+            })
         except Exception as exc:
             stages.append({
                 "stage": name, "purpose": item["purpose"], "status": "failed",
                 "duration_seconds": round(time.monotonic() - stage_started, 3),
                 "error": str(exc)[:500],
             })
+            decisions.append({
+                "after_stage": name, "decision": "continue_without_failed_stage_evidence",
+                "reason": "Stage failed; dependent analysis is skipped and independent low-impact checks may continue.",
+            })
     completed = sum(1 for stage in stages if stage["status"] == "completed")
+    failed = sum(1 for stage in stages if stage["status"] == "failed")
+    skipped = sum(1 for stage in stages if stage["status"] == "skipped")
     finished_at = datetime.now(timezone.utc)
+    status = "completed" if failed == 0 and skipped == 0 else "partial"
     return {
         "mission_id": mission_id,
-        "mission_status": "completed" if completed == len(plan) else "partial",
+        "mission_status": status,
         "agent": "NEXUS-BLACK",
         "target": scope_host,
         "started_at": started_at.isoformat(),
         "finished_at": finished_at.isoformat(),
         "duration_seconds": round(time.monotonic() - started_clock, 3),
-        "workflow": "NEXUS-BLACK evidence-driven autonomous assessment v2",
+        "workflow": "NEXUS-BLACK adaptive evidence-driven assessment v3",
         "plan": plan,
         "stages": stages,
         "completed_stages": completed,
         "total_stages": len(plan),
         "decision_summary": (
-            "All planned safe checks completed. Evidence is ready for AI triage."
-            if completed == len(plan)
-            else "Mission completed partially; inspect failed stages and rerun only after reviewing scope and connectivity."
+            f"Planner completed {completed}/{len(plan)} stages; {failed} failed and {skipped} skipped. "
+            "Next-stage choices were made from collected evidence and safety stop conditions."
         ),
-        "interpretation": "Automated live reconnaissance and configuration assessment only. The agent does not choose public targets, exploit vulnerabilities, attempt credentials, extract data, alter state, evade detection, or test outside the exact authorized host.",
+        "next_step_decisions": decisions,
+        "interpretation": "Adaptive, bounded reconnaissance and configuration triage only. This workflow does not prove all vulnerabilities or perform exploit-based validation; it does not choose public targets, attempt credentials, extract data, alter state, evade detection, or leave the exact authorized host.",
     }
 
 
