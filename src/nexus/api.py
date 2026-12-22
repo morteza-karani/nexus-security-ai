@@ -371,7 +371,7 @@ _AGENT_MAX_QUEUE = 50
 
 class AgentJobRequest(BaseModel):
     target: str = Field(min_length=3, max_length=253)
-    tool: Literal["http_headers", "tool_inventory", "passive_recon", "package_inventory"] = "http_headers"
+    tool: Literal["http_headers", "tool_inventory", "passive_recon", "package_inventory", "live_surface_assessment"] = "http_headers"
     authorization_confirmed: bool
 
 
@@ -478,6 +478,28 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
         safe_result = {"packages": safe_packages, "installed_package_count": package_count,
                        "reported_count": len(safe_packages), "truncated": bool(safe_result.get("truncated", False)),
                        "discovery_method": "dpkg-query read-only package metadata"}
+    elif job["tool"] == "live_surface_assessment":
+        raw_results = safe_result.get("results", [])
+        safe_results = []
+        if isinstance(raw_results, list):
+            for item in raw_results[:5]:
+                if isinstance(item, dict):
+                    try:
+                        returncode = int(item.get("returncode")) if item.get("returncode") is not None else None
+                    except (TypeError, ValueError):
+                        returncode = None
+                    safe_results.append({
+                        "tool": str(item.get("tool", ""))[:80],
+                        "available": bool(item.get("available", False)),
+                        "returncode": returncode,
+                        "output": str(item.get("output", ""))[:12000],
+                    })
+        safe_result = {
+            "target": str(safe_result.get("target", ""))[:253],
+            "results": safe_results,
+            "scope": str(safe_result.get("scope", ""))[:300],
+            "note": str(safe_result.get("note", ""))[:500],
+        }
     elif job["tool"] == "passive_recon":
         records = safe_result.get("records", [])
         safe_records = []
