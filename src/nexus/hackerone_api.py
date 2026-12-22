@@ -12,7 +12,7 @@ BASE = "https://api.hackerone.com/v1"
 
 
 def _credentials() -> tuple[str, str]:
-    username = os.getenv("HACKERONE_USERNAME", "").strip()
+    username = (os.getenv("HACKERONE_API_USERNAME") or os.getenv("HACKERONE_USERNAME") or "").strip()
     token = os.getenv("HACKERONE_API_TOKEN", "").strip()
     if not username or not token:
         raise HTTPException(
@@ -84,6 +84,24 @@ def _program(item: dict) -> dict:
         "submission_state": str(attrs.get("submission_state") or ""),
         "url": str(attrs.get("url") or ""),
     }
+
+
+async def assert_eligible_host(handle: str, host: str) -> dict:
+    """Require an exact eligible root host from the selected program's live structured scope."""
+    result = await program_scope(handle)
+    wanted = host.lower().rstrip(".")
+    for asset in result["assets"]:
+        if not asset["eligible"]:
+            continue
+        identifier = asset["asset_identifier"]
+        if "*" in identifier or "/" in identifier or "://" in identifier:
+            continue
+        if identifier == wanted:
+            return asset
+    raise HTTPException(
+        status_code=403,
+        detail="این دامنه به‌صورت دقیق در دارایی‌های eligible برنامه انتخاب‌شده ثبت نشده است؛ wildcard و مسیرهای مبهم خودکار مجاز نمی‌شوند.",
+    )
 
 
 @router.get("/programs")
