@@ -254,6 +254,34 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
                     "impact": "این پیکربندی می‌تواند در کنار endpointهای حساس، خطر دسترسی بین‌مبدأیی ایجاد کند؛ بررسی دستی لازم است.",
                 })
 
+            # HEAD-only checks for common public API documentation and sensitive-file exposure.
+            # No response bodies are read and redirects are never followed.
+            exposure_paths = (
+                "/openapi.json", "/swagger", "/swagger-ui", "/api-docs",
+                "/.env", "/.git/HEAD", "/backup.zip", "/actuator/health",
+                "/server-status", "/phpinfo.php",
+            )
+            for path in exposure_paths:
+                response = await client.head(f"https://{host}{path}")
+                observations.append({
+                    "path": path, "method": "HEAD",
+                    "status_code": response.status_code,
+                    "http_version": response.http_version,
+                    "content_type": response.headers.get("content-type"),
+                    "content_length": response.headers.get("content-length"),
+                    "server": response.headers.get("server"),
+                    "location": response.headers.get("location"),
+                })
+                if response.status_code == 200:
+                    findings.append({
+                        "title": "مسیر عمومی حساس یا مستندات API قابل دسترسی است",
+                        "severity": "info", "path": path,
+                        "evidence": f"HEAD returned HTTP 200 for {path}; response body was not read.",
+                        "impact": "ممکن است اطلاعات فنی یا فراداده‌ای به‌صورت عمومی در دسترس باشد؛ نوع محتوا و ضرورت انتشار باید توسط مالک بررسی شود.",
+                        "confidence": "needs_review", "category": "exposure",
+                        "status": "needs_manual_validation",
+                    })
+
             # Public disclosure metadata only. These fixed paths are never followed or crawled.
             for path, key in (("/.well-known/security.txt", "security_txt"),
                               ("/robots.txt", "robots_metadata"),
@@ -312,7 +340,7 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
         "target": host,
         "authorization_confirmed": True,
         "resolved_public_ips": addresses,
-        "checks_performed": ["DNS public-address validation", "HTTPS/TLS certificate verification", "HTTP response headers", "CORS Origin handling", "OPTIONS preflight", "login cookie and cache directives", "security.txt disclosure metadata", "robots.txt and sitemap availability"],
+        "checks_performed": ["DNS public-address validation", "HTTPS/TLS certificate verification", "HTTP response headers", "CORS Origin handling", "OPTIONS preflight", "login cookie and cache directives", "HEAD-only API documentation and common exposure-path metadata", "security.txt disclosure metadata", "robots.txt and sitemap availability"],
         "observations": observations,
         "findings": final_findings,
         "risk_summary": risk_summary,
@@ -320,7 +348,7 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
         "assessment_plan": [{"id": item.key, "method": item.method, "path": item.path, "purpose": item.purpose} for item in plan],
         "summary": summary,
         "scope": {"mode": "exact-host allowlist", "host": host, "paths": [item.path for item in plan], "redirects_followed": False, "crawling": False},
-        "limitations": "موتور فعلی ارزیابی زنده پیکربندی، TLS، هدرها، CORS و فراداده عمومی را انجام می‌دهد. آزمون احراز هویت، کنترل دسترسی، منطق کسب‌وکار، تزریق، XSS، SQLi و بهره‌برداری هنوز پیاده‌سازی نشده‌اند؛ بنابراین این نسخه هنوز تست نفوذ کامل نیست.",
+        "limitations": "موتور فعلی ارزیابی زنده پیکربندی، TLS، هدرها، CORS، مسیرهای افشای عمومی با HEAD و فراداده عمومی را انجام می‌دهد. پاسخ بدنه مسیرهای حساس خوانده نمی‌شود. آزمون احراز هویت، کنترل دسترسی، منطق کسب‌وکار، تزریق، XSS و SQLi هنوز پیاده‌سازی نشده‌اند؛ بنابراین این نسخه هنوز تست نفوذ کامل نیست.",
     }
 
 
