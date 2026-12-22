@@ -324,6 +324,11 @@ async function runAssessment() {
     return;
   }
   const target = targetInput.value.trim();
+  const program_handle = hackeroneProgram?.value || '';
+  if (!program_handle) {
+    notify('ابتدا برنامه HackerOne و Scope زنده آن را انتخاب کن.');
+    return;
+  }
   if (!target) {
     notify('دامنه هدف را وارد کن.');
     targetInput.focus();
@@ -340,7 +345,7 @@ async function runAssessment() {
     const response = await fetch('/api/assessment', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target, authorization_confirmed: true })
+      body: JSON.stringify({ target, program_handle, authorization_confirmed: true })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'اجرای ارزیابی ناموفق بود.');
