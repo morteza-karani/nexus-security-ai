@@ -4,9 +4,9 @@ A Persian-first, multi-agent assistant for **authorized security research and re
 
 ## Project status
 
-**Milestone 1 — chat API and web interface.** The repository includes a responsive Persian RTL chat UI and a FastAPI backend. The backend supports ordered OpenAI-compatible chat-completions providers with automatic failover. Provider credentials remain server-side and are never exposed to the browser or repository.
+NEXUS includes a responsive Persian RTL chat UI, a FastAPI backend with ordered OpenAI-compatible providers, a connected Kali polling agent, and a bounded multi-stage assessment workflow. Provider credentials remain server-side and are never exposed to the browser or repository.
 
-The app does not claim to perform live scans. Security testing tools are not connected yet.
+Live assessment capabilities are limited to the fixed, documented adapters. Tool inventory is not proof that every listed tool can be executed. AI-generated tool blueprints are declarative only until a reviewed fixed adapter and tests are implemented.
 
 
 ## NEXUS-BLACK — controlled autonomous assessment
