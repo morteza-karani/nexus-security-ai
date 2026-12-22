@@ -226,7 +226,7 @@ function parseToolBuildRequest(message) {
 }
 
 function parseLabRequest(message) {
-  const parts = message.trim().toLowerCase().split(/\\s+/);
+  const parts = message.trim().toLowerCase().split(" ");
   if (parts[0] !== "/lab" || !["run", "test"].includes(parts[1])) return null;
   const requested = parts[2] || "all";
   if (parts.length > 3 || !["all", "input-recorder", "trojan-sim"].includes(requested)) return null;
@@ -261,14 +261,14 @@ async function runLabRequest(message, request) {
       if (job.status === "completed") {
         const result = job.result || {};
         pending.bubble.textContent = "گزارش اجرای آزمایشگاه دفاعی NEXUS" +
-          "\\nشناسه اجرا: " + (result.run_id || "نامشخص") +
-          "\\nتمرین: " + (result.exercise || request.exercise) +
-          "\\nنتیجه تست‌ها: " + (result.all_checks_passed ? "همه موفق" : "نیازمند بررسی") +
-          "\\n\\n" + (result.checks || []).map(item => (item.passed ? "✓ " : "✗ ") + item.name + " — " + item.details).join("\\n") +
-          "\\n\\nفایل‌های ساخته‌شده:\\n" + (result.artifacts || []).map(item => item.kind + " — " + item.path + " (" + item.bytes + " bytes)").join("\\n") +
-          "\\nگزارش کامل روی Kali: " + (result.report_path || "نامشخص") +
-          "\\n\\nایمنی: " + JSON.stringify(result.safety || {});
-        const prompt = "تو مربی و تحلیلگر دفاعی NEXUS هستی. گزارش واقعی زیر را به فارسی تحلیل کن؛ بگو هر تمرین چه چیزی را نشان می‌دهد و چه چیزی را اثبات نمی‌کند. قابلیت یا تستی خارج از گزارش ادعا نکن و سه تمرین بعدی امن و محلی پیشنهاد بده.\\n\\n" + JSON.stringify(result);
+          "\nشناسه اجرا: " + (result.run_id || "نامشخص") +
+          "\nتمرین: " + (result.exercise || request.exercise) +
+          "\nنتیجه تست‌ها: " + (result.all_checks_passed ? "همه موفق" : "نیازمند بررسی") +
+          "\n\n" + (result.checks || []).map(item => (item.passed ? "✓ " : "✗ ") + item.name + " — " + item.details).join("\n") +
+          "\n\nفایل‌های ساخته‌شده:\n" + (result.artifacts || []).map(item => item.kind + " — " + item.path + " (" + item.bytes + " bytes)").join("\n") +
+          "\nگزارش کامل روی Kali: " + (result.report_path || "نامشخص") +
+          "\n\nایمنی: " + JSON.stringify(result.safety || {});
+        const prompt = "تو مربی و تحلیلگر دفاعی NEXUS هستی. گزارش واقعی زیر را به فارسی تحلیل کن؛ بگو هر تمرین چه چیزی را نشان می‌دهد و چه چیزی را اثبات نمی‌کند. قابلیت یا تستی خارج از گزارش ادعا نکن و سه تمرین بعدی امن و محلی پیشنهاد بده.\n\n" + JSON.stringify(result);
         const analysisResponse = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
