@@ -101,6 +101,27 @@ def discover_tools() -> dict:
             'truncated': len(found) > len(inventory), 'scanned_path_directories': len(scanned_dirs),
             'discovery_method': 'PATH executable enumeration; no programs executed'}
 
+def discover_packages() -> dict:
+    """Read installed Debian package metadata without changing the system."""
+    query = shutil.which("dpkg-query")
+    if not query:
+        raise RuntimeError("dpkg-query is not available on this Kali system.")
+    completed = subprocess.run(
+        [query, "-W", "-f=${binary:Package}\\t${Version}\\n"],
+        capture_output=True, text=True, timeout=30, check=False,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError((completed.stderr or "dpkg-query failed")[:400])
+    rows = []
+    for line in (completed.stdout or "").splitlines():
+        parts = line.split("\\t", 1)
+        if len(parts) == 2 and parts[0]:
+            rows.append({"name": parts[0][:160], "version": parts[1][:120]})
+    rows.sort(key=lambda item: item["name"].casefold())
+    return {"packages": rows[:2500], "installed_package_count": len(rows),
+            "reported_count": min(len(rows), 2500), "truncated": len(rows) > 2500,
+            "discovery_method": "dpkg-query read-only package metadata"}
+
 def run_http_headers(target: str) -> dict:
     parsed = urllib.parse.urlparse(target)
     host = (parsed.hostname or "").lower().rstrip(".")
@@ -168,6 +189,8 @@ def main() -> None:
                 tool = job.get("tool")
                 if tool == "tool_inventory":
                     result = discover_tools()
+                elif tool == "package_inventory":
+                    result = discover_packages()
                 elif tool == "http_headers":
                     result = run_http_headers(job["target"])
                 elif tool == "passive_recon":
