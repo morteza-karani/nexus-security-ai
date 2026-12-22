@@ -7,6 +7,10 @@ const sidebar = document.getElementById('sidebar');
 const composerHint = document.querySelector('.composer-hint');
 const assessmentBtn = document.getElementById('assessmentBtn');
 const targetInput = document.getElementById('targetInput');
+const hackeroneProgram = document.getElementById('hackeroneProgram');
+const hackeroneAsset = document.getElementById('hackeroneAsset');
+const loadHackerOneBtn = document.getElementById('loadHackerOneBtn');
+const hackeroneScopeStatus = document.getElementById('hackeroneScopeStatus');
 const authorizationCheck = document.getElementById('authorizationCheck');
 let toastTimer;
 let conversation = [];
@@ -119,6 +123,56 @@ function addMessage(text, role, extraClass = '') {
   area.scrollTop = area.scrollHeight;
   return { item, bubble };
 }
+async function loadHackerOnePrograms() {
+  if (!hackeroneProgram) return;
+  loadHackerOneBtn.disabled = true;
+  hackeroneScopeStatus.textContent = 'در حال دریافت برنامه‌های قابل‌دسترسی از HackerOne…';
+  try {
+    const response = await fetch('/api/integrations/hackerone/programs');
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || 'دریافت برنامه‌ها ناموفق بود.');
+    hackeroneProgram.replaceChildren(new Option('یک برنامه انتخاب کن', ''));
+    for (const program of (data.programs || [])) {
+      const label = program.name + (program.state ? ' · ' + program.state : '');
+      hackeroneProgram.add(new Option(label, program.handle));
+    }
+    hackeroneScopeStatus.textContent = data.count + ' برنامه از حساب متصل‌شده دریافت شد. انتخاب برنامه، Scope ساختاریافته را بارگذاری می‌کند.';
+    notify('فهرست برنامه‌های HackerOne به‌روز شد.');
+  } catch (error) {
+    hackeroneScopeStatus.textContent = error.message;
+    notify(error.message);
+  } finally {
+    loadHackerOneBtn.disabled = false;
+  }
+}
+async function loadHackerOneScope(handle) {
+  hackeroneAsset.disabled = true;
+  hackeroneAsset.replaceChildren(new Option('در حال دریافت Scope…', ''));
+  if (!handle) return;
+  try {
+    const response = await fetch('/api/integrations/hackerone/programs/' + encodeURIComponent(handle) + '/scope');
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || 'دریافت Scope ناموفق بود.');
+    const eligible = (data.assets || []).filter(asset => asset.eligible);
+    hackeroneAsset.replaceChildren(new Option('دارایی مجاز را انتخاب کن', ''));
+    for (const asset of eligible) {
+      hackeroneAsset.add(new Option(asset.asset_identifier + ' · ' + (asset.asset_type || 'asset'), asset.asset_identifier));
+    }
+    hackeroneAsset.disabled = eligible.length === 0;
+    hackeroneScopeStatus.textContent = 'Scope برنامه ' + handle + ': ' + data.eligible_count + ' دارایی مجاز و ' + data.ineligible_count + ' دارایی غیرمجاز. موارد wildcard خودکار گسترش داده نمی‌شوند؛ متن policy را قبل از تست بخوان.';
+    if (!eligible.length) notify('دارایی واجد شرایطی در Scope ساختاریافته پیدا نشد.');
+  } catch (error) {
+    hackeroneAsset.replaceChildren(new Option('خطا در دریافت Scope', ''));
+    hackeroneScopeStatus.textContent = error.message;
+    notify(error.message);
+  }
+}
+loadHackerOneBtn?.addEventListener('click', loadHackerOnePrograms);
+hackeroneProgram?.addEventListener('change', () => loadHackerOneScope(hackeroneProgram.value));
+hackeroneAsset?.addEventListener('change', () => {
+  if (hackeroneAsset.value) targetInput.value = 'https://' + hackeroneAsset.value.replace(/^https?:\/\//i, '').replace(/\/$/, '') + '/';
+});
+
 async function checkHealth() {
   try {
     const response = await fetch('/api/health');
