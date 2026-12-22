@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+from pathlib import Path
 import shutil
 import subprocess
 import time
@@ -229,6 +231,80 @@ def run_live_surface_assessment(target: str) -> dict:
     return {"target": host, "results": results, "scope": "exact allowlisted host; fixed low-rate TCP/TLS/web fingerprint checks", "note": "No exploitation, credential attempts, directory brute force, denial-of-service, or state-changing requests were run."}
 
 
+
+def build_tool_manifest(job: dict) -> dict:
+    """Create a validated manifest and a non-runnable adapter scaffold locally."""
+    request = job.get("tool_request") or {}
+    name = str(request.get("name", "")).strip().lower().replace(" ", "-")
+    executable = str(request.get("executable", "")).strip()
+    category = str(request.get("category", "other"))
+    description = str(request.get("description", ""))[:500]
+    if not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}", name):
+        raise ValueError("Invalid tool identifier.")
+    if not re.fullmatch(r"[A-Za-z0-9_.+-]{1,128}", executable):
+        raise ValueError("Executable must be a simple binary name, not a command or path.")
+    categories = {"recon", "web", "network", "tls", "frameworks", "password_audit", "forensics", "mobile", "analysis", "other"}
+    if category not in categories:
+        category = "other"
+    executable_path = shutil.which(executable)
+    manifest = {
+        "manifest_version": 1,
+        "name": name,
+        "executable": executable,
+        "category": category,
+        "description": description,
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "output_format": "text",
+        "timeout_seconds": 60,
+        "max_output_bytes": 16000,
+        "risk_level": "moderate",
+        "requires_authorized_scope": True,
+        "adapter_id": None,
+        "readiness": "adapter_required" if executable_path else "requested",
+        "installed": executable_path is not None,
+        "executable_path": executable_path,
+        "discovery_method": "PATH lookup only; binary was not launched",
+    }
+    root = Path.home() / ".nexus" / "tool_manifests"
+    root.mkdir(parents=True, exist_ok=True)
+    manifest_path = root / (name + ".json")
+    scaffold_path = root / (name + "_adapter.py")
+    if manifest_path.exists() or scaffold_path.exists():
+        raise FileExistsError("A manifest or adapter scaffold with this name already exists; rename the request to avoid overwriting it.")
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    scaffold = '''"""Generated NEXUS adapter scaffold. Review and implement before registration."""
+ADAPTER_ID = NAME_VALUE
+EXECUTABLE = EXEC_VALUE
+CATEGORY = CATEGORY_VALUE
+
+def validate_input(payload):
+    """Validate a typed payload; reject unknown fields."""
+    if not isinstance(payload, dict):
+        raise ValueError("payload must be an object")
+    if payload:
+        raise ValueError("No inputs are approved yet; define a reviewed schema first.")
+    return {}
+
+def run_adapter(payload, scope):
+    """Intentionally disabled until a reviewed fixed-argument implementation exists."""
+    validate_input(payload)
+    raise NotImplementedError("Adapter is a scaffold only; implement, test, and register it before execution.")
+'''.replace("NAME_VALUE", repr(name)).replace("EXEC_VALUE", repr(executable)).replace("CATEGORY_VALUE", repr(category))
+    scaffold_path.write_text(scaffold, encoding="utf-8")
+    return {
+        "name": name,
+        "executable": executable,
+        "category": category,
+        "installed": executable_path is not None,
+        "executable_path": executable_path,
+        "manifest_path": str(manifest_path),
+        "adapter_scaffold_path": str(scaffold_path),
+        "readiness": manifest["readiness"],
+        "execution_enabled": False,
+        "note": "Manifest and adapter scaffold created. The adapter is not executable until its typed implementation is reviewed, tested, and registered.",
+    }
+
+
 def main() -> None:
     if not TOKEN:
         raise SystemExit("Set NEXUS_AGENT_TOKEN before starting the agent.")
@@ -257,6 +333,8 @@ def main() -> None:
                     result = run_passive_recon(job["target"])
                 elif tool == "live_surface_assessment":
                     result = run_live_surface_assessment(job["target"])
+                elif tool == "tool_manifest_build":
+                    result = build_tool_manifest(job)
                 else:
                     raise ValueError("Unsupported tool.")
             except Exception as exc:
