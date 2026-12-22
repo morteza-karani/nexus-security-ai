@@ -181,6 +181,7 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
         "/api/agent/dispatch",
         headers={"Origin": "https://attacker.example", "Host": "nexus-security-ai-cqwz.onrender.com"},
         json={
+            "program_handle": "test-program",
             "target": "app.heavendesigns.in",
             "tool": "passive_recon",
             "authorization_confirmed": True,
