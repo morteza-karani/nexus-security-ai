@@ -115,7 +115,7 @@ function parseToolBuildRequest(message) {
     || message.match(/(?:بساز|اضافه\s*کن|آماده\s*کن)\s+(?:ابزار\s+)?([A-Za-z0-9_.+-]+)/i);
   if (!match) return null;
   let executable = match[1].toLowerCase();
-  const aliases = { metasploit: 'msfconsole', zap: 'zaproxy', burp: 'burpsuite', 'testssl': 'testssl.sh', volatility: 'volatility3', radare: 'radare2' };
+  const aliases = { metasploit: 'msfconsole', zap: 'zaproxy', burp: 'burpsuite', 'testssl': 'testssl.sh', volatility: 'volatility3', radare: 'radare2', theharvester: 'theHarvester' };
   executable = aliases[executable] || executable;
   const groups = {
     recon: ['amass','subfinder','assetfinder','dnsx','httpx','naabu','gau','katana','whois','dig','dnsrecon','theharvester'],
@@ -169,15 +169,15 @@ async function runToolBuilderRequest(message, request) {
       if (job.status === 'completed') {
         const result = job.result || {};
         pending.bubble.textContent =
-          'فرایند آماده‌سازی ابزار در Kali انجام شد.\\n' +
-          'ابزار: ' + (result.name || request.name) + '\\n' +
-          'فایل اجرایی: ' + (result.executable || request.executable) + '\\n' +
-          'دسته: ' + (result.category || request.category) + '\\n' +
-          'نصب است: ' + (result.installed ? 'بله' : 'خیر') + '\\n' +
-          'وضعیت: ' + (result.readiness || 'نامشخص') + '\\n' +
-          'Manifest: ' + (result.manifest_path || 'نامشخص') + '\\n' +
-          'قالب آداپتور: ' + (result.adapter_scaffold_path || 'نامشخص') + '\\n' +
-          'اجرا فعال است: خیر\\n' + (result.note || '');
+          'فرایند آماده‌سازی ابزار در Kali انجام شد.\n' +
+          'ابزار: ' + (result.name || request.name) + '\n' +
+          'فایل اجرایی: ' + (result.executable || request.executable) + '\n' +
+          'دسته: ' + (result.category || request.category) + '\n' +
+          'نصب است: ' + (result.installed ? 'بله' : 'خیر') + '\n' +
+          'وضعیت: ' + (result.readiness || 'نامشخص') + '\n' +
+          'Manifest: ' + (result.manifest_path || 'نامشخص') + '\n' +
+          'قالب آداپتور: ' + (result.adapter_scaffold_path || 'نامشخص') + '\n' +
+          'اجرا فعال است: خیر\n' + (result.note || '');
         completed = true;
         notify('Manifest و قالب آداپتور روی Kali ساخته شدند.');
         break;
