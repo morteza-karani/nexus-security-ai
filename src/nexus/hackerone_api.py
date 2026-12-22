@@ -22,28 +22,55 @@ def _credentials() -> tuple[str, str]:
     return username, token
 
 
-async def _get(path: str, params: dict | None = None) -> dict:
-    username, token = _credentials()
+async def _get_url(client: httpx.AsyncClient, url: str, auth: tuple[str, str]) -> dict:
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or parsed.netloc.lower() != "api.hackerone.com":
+        raise HTTPException(status_code=502, detail="لینک صفحه‌بندی خارج از API رسمی HackerOne رد شد.")
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(25, connect=10), follow_redirects=False) as client:
-            response = await client.get(
-                BASE + path,
-                params=params,
-                auth=(username, token),
-                headers={"Accept": "application/json", "User-Agent": "NEXUS-Security-AI/0.8"},
-            )
-            response.raise_for_status()
-            payload = response.json()
+        response = await client.get(
+            url, auth=auth,
+            headers={"Accept": "application/json", "User-Agent": "NEXUS-Security-AI/0.8"},
+        )
+        response.raise_for_status()
+        payload = response.json()
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
         if status in (401, 403):
-            raise HTTPException(status_code=502, detail="HackerOne احراز هویت یا دسترسی API را رد کرد؛ نام کاربری و API token و مجوز برنامه‌ها را بررسی کن.") from exc
+            raise HTTPException(status_code=502, detail="HackerOne احراز هویت یا دسترسی API را رد کرد؛ شناسه API token، مقدار token و مجوز دسترسی را بررسی کن.") from exc
         raise HTTPException(status_code=502, detail=f"دریافت اطلاعات HackerOne ناموفق بود (HTTP {status}).") from exc
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(status_code=502, detail="ارتباط با HackerOne یا خواندن پاسخ ناموفق بود.") from exc
     if not isinstance(payload, dict):
         raise HTTPException(status_code=502, detail="ساختار پاسخ HackerOne معتبر نیست.")
     return payload
+
+
+async def _get(path: str, params: dict | None = None) -> dict:
+    username, token = _credentials()
+    async with httpx.AsyncClient(timeout=httpx.Timeout(25, connect=10), follow_redirects=False) as client:
+        try:
+            request_url = str(httpx.URL(BASE + path).copy_merge_params(params or {}))
+            return await _get_url(client, request_url, (username, token))
+        except HTTPException:
+            raise
+
+
+async def _get_all(path: str, params: dict | None = None) -> list[dict]:
+    """Follow HackerOne JSON:API pagination links; cap at the documented 10k scope limit."""
+    username, token = _credentials()
+    rows: list[dict] = []
+    async with httpx.AsyncClient(timeout=httpx.Timeout(25, connect=10), follow_redirects=False) as client:
+        url = str(httpx.URL(BASE + path).copy_merge_params(params or {}))
+        for _ in range(100):
+            payload = await _get_url(client, url, (username, token))
+            data = payload.get("data") or []
+            if isinstance(data, list):
+                rows.extend(item for item in data if isinstance(item, dict))
+            next_url = (payload.get("links") or {}).get("next")
+            if not next_url or len(rows) >= 10000:
+                break
+            url = str(next_url)
+    return rows[:10000]
 
 
 def _program(item: dict) -> dict:
