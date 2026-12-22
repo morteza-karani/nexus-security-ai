@@ -109,8 +109,8 @@ def test_planner_stops_active_surface_checks_after_rate_limit(monkeypatch):
 def test_surface_triage_extracts_candidates_without_claiming_confirmed_vulnerabilities():
     report = kali_agent.analyze_live_surface_evidence({
         "results": [
-            {"tool": "nmap_tcp_top100", "output": "443/tcp open https nginx 1.18.0\\n22/tcp open ssh OpenSSH 8.0"},
-            {"tool": "sslscan_tls", "output": "TLS 1.0 enabled\\nRC4 cipher accepted"},
+            {"tool": "nmap_tcp_top100", "output": "443/tcp open https nginx 1.18.0\n22/tcp open ssh OpenSSH 8.0"},
+            {"tool": "sslscan_tls", "output": "TLS 1.0 enabled\nRC4 cipher accepted"},
             {"tool": "whatweb_fingerprint", "output": "nginx[1.18.0]"},
         ]
     })
