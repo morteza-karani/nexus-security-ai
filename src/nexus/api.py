@@ -167,7 +167,7 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
         host = host.encode("idna").decode("ascii")
     except UnicodeError as exc:
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.") from exc
-    if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
+    if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
     client_ip = http_request.client.host if http_request.client else "unknown"
     now = asyncio.get_running_loop().time()
@@ -455,7 +455,7 @@ async def create_agent_job(payload: AgentJobRequest, request: Request) -> dict:
         host = host.encode("idna").decode("ascii")
     except UnicodeError as exc:
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.") from exc
-    if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
+    if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
     await _public_dns_check(host)
     if len(_agent_pending) >= _AGENT_MAX_QUEUE:
