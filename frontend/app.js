@@ -254,7 +254,7 @@ async function runToolBuilderRequest(message, request) {
     const jobId = data.job.job_id;
     pending.bubble.textContent = 'طرح «' + (blueprint.name || 'ابزار جدید') + '» ساخته شد؛ منتظر اعتبارسنجی و ثبت در Kali هستم…';
     let completed = false;
-    for (let attempt = 0, maxAttempts = tool === 'autonomous_assessment' ? 180 : 90; attempt < maxAttempts; attempt++) {
+    for (let attempt = 0; attempt < 90; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       const statusResponse = await fetch('/api/agent/status/' + encodeURIComponent(jobId));
       const statusData = await statusResponse.json();
@@ -417,7 +417,7 @@ async function runKaliJob(tool, label) {
   }
   const target = targetInput.value.trim();
   const program_handle = hackeroneProgram?.value || '';
-    if (!target) {
+  if (!target) {
     notify('دامنه هدف را وارد کن.');
     targetInput.focus();
     return;
@@ -442,7 +442,7 @@ async function runKaliJob(tool, label) {
     pending.bubble.textContent = 'درخواست ثبت شد؛ منتظر پاسخ Kali هستم…';
 
     let completed = false;
-    for (let attempt = 0; attempt < 90; attempt++) {
+    for (let attempt = 0, maxAttempts = tool === 'autonomous_assessment' ? 180 : 90; attempt < maxAttempts; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       const statusResponse = await fetch('/api/agent/status/' + encodeURIComponent(jobId));
       const statusData = await statusResponse.json();
