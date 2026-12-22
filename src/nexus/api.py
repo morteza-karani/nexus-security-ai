@@ -494,3 +494,8 @@ async def styles():
 @app.get("/app.js")
 async def javascript():
     return FileResponse(FRONTEND / "app.js", media_type="application/javascript")
+
+
+# Register same-origin UI routes after the core agent queue is initialized.
+from nexus.agent_ui import router as agent_ui_router
+app.include_router(agent_ui_router)

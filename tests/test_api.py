@@ -136,3 +136,68 @@ def test_kali_passive_recon_job_is_authenticated_and_sanitized(monkeypatch):
     }
     assert "ignored" not in saved["result"]
     assert client.get("/api/agent/poll").status_code == 401
+
+
+
+def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
+    from nexus import api
+    from nexus.agent_ui import _dispatch_last_run
+
+    monkeypatch.setenv("NEXUS_AGENT_TOKEN", "test-agent-token")
+    monkeypatch.setenv("NEXUS_ALLOWED_TARGETS", "app.heavendesigns.in")
+    api._agent_jobs.clear()
+    api._agent_pending.clear()
+    _dispatch_last_run.clear()
+
+    denied = client.post(
+        "/api/agent/dispatch",
+        json={
+            "target": "app.heavendesigns.in",
+            "tool": "passive_recon",
+            "authorization_confirmed": False,
+        },
+    )
+    assert denied.status_code == 403
+
+    out_of_scope = client.post(
+        "/api/agent/dispatch",
+        json={
+            "target": "outside.example",
+            "tool": "passive_recon",
+            "authorization_confirmed": True,
+        },
+    )
+    assert out_of_scope.status_code == 403
+
+    created = client.post(
+        "/api/agent/dispatch",
+        json={
+            "target": "https://app.heavendesigns.in/",
+            "tool": "passive_recon",
+            "authorization_confirmed": True,
+        },
+    )
+    assert created.status_code == 200
+    job_id = created.json()["job"]["job_id"]
+
+    queued = client.get(f"/api/agent/status/{job_id}")
+    assert queued.status_code == 200
+    assert queued.json()["job"]["status"] == "queued"
+
+    headers = {"Authorization": "Bearer test-agent-token"}
+    polled = client.get("/api/agent/poll", headers=headers)
+    assert polled.status_code == 200
+    assert polled.json()["job"]["tool"] == "passive_recon"
+
+    submitted = client.post(
+        "/api/agent/result",
+        headers=headers,
+        json={
+            "job_id": job_id,
+            "status": "completed",
+            "result": {"records": [{"record_type": "A", "output": "203.0.113.10", "returncode": 0}]},
+        },
+    )
+    assert submitted.status_code == 200
+    completed = client.get(f"/api/agent/status/{job_id}")
+    assert completed.json()["job"]["status"] == "completed"
