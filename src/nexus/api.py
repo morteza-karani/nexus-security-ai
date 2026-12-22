@@ -1,4 +1,4 @@
-"""NEXUS HTTP API and same-origin web app."""
+""""NEXUS HTTP API and same-origin web app."""
 from __future__ import annotations
 
 import os
@@ -20,7 +20,10 @@ app.add_middleware(
     allow_headers=["Content-Type", "Authorization"],
 )
 
-FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+# Render installs the Python package into .venv/site-packages, so __file__
+# points inside the virtualenv rather than the repository. The service starts
+# from the repository root; resolve the frontend from the working directory.
+FRONTEND = Path(os.getenv("NEXUS_FRONTEND_DIR", str(Path.cwd() / "frontend"))).resolve()
 SYSTEM_PROMPT = """You are NEXUS, a Persian-first cybersecurity research assistant.
 Help with defensive security, authorized bug bounty research, secure coding,
 scope interpretation, vulnerability analysis, and responsible disclosure.
