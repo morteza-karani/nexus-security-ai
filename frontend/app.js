@@ -291,7 +291,16 @@ async function runAssessment() {
       ? findings.map((f, i) => (i + 1) + '. [' + f.severity.toUpperCase() + '] ' + f.title + ' (' + f.path + ')\nشواهد: ' + f.evidence + '\nاثر: ' + f.impact).join('\n\n')
       : 'در بررسی‌های محدود این مرحله یافته‌ای ثبت نشد.';
     const risk = data.risk_summary ? '\nشاخص ریسک: ' + data.risk_summary.risk_indicator + ' | موارد نیازمند بازبینی: ' + data.risk_summary.needs_manual_validation_count : '';
-    const toolText = data.summary + risk + '\n\nمسیرهای بررسی‌شده: ' +
+    const coverage = data.owasp_coverage || {};
+    const coverageRows = [...(coverage.web_application || []), ...(coverage.api || [])];
+    const coverageText = coverageRows.length
+      ? '\n\nپوشش OWASP (' + (coverage.summary?.partially_assessed ?? 0) + ' دسته با بررسی محدود، ' +
+        (coverage.summary?.not_assessed ?? coverageRows.length) + ' دسته بررسی‌نشده):\n' +
+        coverageRows.map(row => row.id + ' — ' + row.name_fa + ': ' +
+          (row.status === 'partially_assessed' ? 'بررسی محدود' : 'بررسی‌نشده') +
+          '\nوضعیت: ' + row.basis + '\nگام بعدی: ' + row.next_safe_test).join('\n\n')
+      : '\n\nماتریس پوشش OWASP در این پاسخ موجود نیست.';
+    const toolText = data.summary + risk + coverageText + '\n\nمسیرهای بررسی‌شده: ' +
       data.observations.map(x => x.path + ' → HTTP ' + x.status_code).join(' | ') +
       '\n\nیافته‌ها:\n' + evidenceText +
       '\n\nمحدودیت: ' + data.limitations;
