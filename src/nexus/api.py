@@ -285,7 +285,7 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
                                 "security.txt فاقد Contact قابل مشاهده است", "low", path,
                                 "HTTP 200; no Contact field in the first 4 KiB",
                                 "گزارشگران ممکن است مسیر مشخصی برای اطلاع‌رسانی مسئولانه پیدا نکنند.",
-                                category="disclosure,
+                                category="disclosure",
                             ))
     except httpx.ConnectError as exc:
         raise HTTPException(status_code=502, detail="اتصال امن برقرار نشد؛ گواهی TLS یا دسترسی شبکه را بررسی کن.") from exc
