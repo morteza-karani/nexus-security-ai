@@ -389,11 +389,11 @@ def build_tool_manifest(job: dict) -> dict:
     }
 
 
-def run_lab_exercise(exercise: str) -> dict:
+def run_lab_exercise(exercise: str, workspace: Path | None = None) -> dict:
     """Self-contained local-only lab runner; no external module or shell is required."""
     if exercise not in {"input_recorder", "trojan_sim", "all"}:
         raise ValueError("Unsupported lab exercise.")
-    root = Path.home() / ".nexus" / "labs"
+    root = Path(workspace) if workspace is not None else Path.home() / ".nexus" / "labs"
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
     run_dir = root / run_id
     run_dir.mkdir(parents=True, exist_ok=False)
