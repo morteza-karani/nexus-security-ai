@@ -608,7 +608,7 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
         raw_stages = safe_result.get("stages", [])
         safe_stages = []
         if isinstance(raw_stages, list):
-            for stage in raw_stages[:4]:
+            for stage in raw_stages[:5]:
                 if not isinstance(stage, dict):
                     continue
                 evidence = stage.get("evidence", {})
@@ -636,6 +636,28 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
                              "output": str(item.get("output", ""))[:1500]}
                             for item in evidence.get("records", [])[:5] if isinstance(item, dict)
                         ]}
+                    elif isinstance(evidence.get("security_findings"), list):
+                        evidence = {
+                            "classification": str(evidence.get("classification", ""))[:80],
+                            "confirmed_vulnerability_count": 0,
+                            "network_requests_made": 0,
+                            "observations": [
+                                {str(key)[:40]: (int(value) if isinstance(value, int) else str(value)[:180])
+                                 for key, value in item.items() if isinstance(item, dict)}
+                                for item in evidence.get("observations", [])[:30] if isinstance(item, dict)
+                            ] if isinstance(evidence.get("observations"), list) else [],
+                            "security_findings": [
+                                {"type": str(item.get("type", ""))[:50],
+                                 "title": str(item.get("title", ""))[:160],
+                                 "severity": str(item.get("severity", "info"))[:20],
+                                 "confidence": str(item.get("confidence", "low"))[:20],
+                                 "evidence": str(item.get("evidence", ""))[:500],
+                                 "interpretation": str(item.get("interpretation", ""))[:500],
+                                 "validation_required": bool(item.get("validation_required", True))}
+                                for item in evidence.get("security_findings", [])[:30] if isinstance(item, dict)
+                            ],
+                            "note": str(evidence.get("note", ""))[:500],
+                        }
                     elif isinstance(evidence.get("hardening_findings"), list):
                         evidence = {
                             "http_status": evidence.get("http_status"),
@@ -690,11 +712,11 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
             "plan": [
                 {"stage": str(item.get("stage", ""))[:60],
                  "purpose": str(item.get("purpose", ""))[:240]}
-                for item in safe_plan[:4] if isinstance(item, dict)
+                for item in safe_plan[:5] if isinstance(item, dict)
             ] if isinstance(safe_plan, list) else [],
             "stages": safe_stages,
-            "completed_stages": min(max(int(safe_result.get("completed_stages", 0)), 0), 4),
-            "total_stages": min(max(int(safe_result.get("total_stages", 0)), 0), 4),
+            "completed_stages": min(max(int(safe_result.get("completed_stages", 0)), 0), 5),
+            "total_stages": min(max(int(safe_result.get("total_stages", 0)), 0), 5),
             "decision_summary": str(safe_result.get("decision_summary", ""))[:500],
             "next_step_decisions": [
                 {"after_stage": str(item.get("after_stage", ""))[:60],
