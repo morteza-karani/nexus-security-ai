@@ -640,8 +640,19 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
                         evidence = {
                             "http_status": evidence.get("http_status"),
                             "classification": str(evidence.get("classification", ""))[:80],
-                            "network_requests_made": min(max(int(evidence.get("network_requests_made", 0)), 0), 0),
-                            "observations": evidence.get("observations", [])[:12] if isinstance(evidence.get("observations"), list) else [],
+                            "network_requests_made": 0,
+                            "observations": [
+                                {
+                                    "control": str(item.get("control", ""))[:100],
+                                    "header": str(item.get("header", ""))[:100],
+                                    "present": bool(item.get("present", False)),
+                                    "attributes": {
+                                        str(key)[:40]: bool(value)
+                                        for key, value in list((item.get("attributes") or {}).items())[:8]
+                                    } if isinstance(item.get("attributes"), dict) else {},
+                                }
+                                for item in evidence.get("observations", [])[:12] if isinstance(item, dict)
+                            ] if isinstance(evidence.get("observations"), list) else [],
                             "hardening_findings": [
                                 {
                                     "type": str(item.get("type", ""))[:40],
