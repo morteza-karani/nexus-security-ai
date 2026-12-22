@@ -196,6 +196,63 @@ def run_passive_recon(target: str) -> dict:
 
 
 
+def run_web_exposure_metadata(target: str) -> dict:
+    """Check fixed exposure paths with HEAD only; never read response bodies."""
+    parsed = urllib.parse.urlparse(target)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if parsed.scheme != "https" or not host or host not in ALLOWED:
+        raise ValueError("Target is not an allowed HTTPS host.")
+    if parsed.username or parsed.password or parsed.port not in (None, 443) or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+        raise ValueError("Only the HTTPS origin is permitted.")
+    paths = (
+        "/.env", "/.git/HEAD", "/.DS_Store", "/backup.zip",
+        "/swagger", "/swagger-ui", "/openapi.json", "/api-docs",
+        "/actuator/health", "/server-status", "/phpinfo.php",
+    )
+    observations = []
+    for path in paths:
+        request = urllib.request.Request(
+            "https://" + host + path, method="HEAD",
+            headers={"User-Agent": "NEXUS-Safe-Exposure-Audit/1.0"},
+        )
+        try:
+            response = OPENER.open(request, timeout=5)
+        except urllib.error.HTTPError as exc:
+            response = exc
+        except (urllib.error.URLError, TimeoutError) as exc:
+            observations.append({"path": path, "status_code": None, "note": str(exc)[:160]})
+            continue
+        try:
+            status = int(response.code)
+            selected = {}
+            for key in ("content-type", "content-length", "server", "location"):
+                value = response.headers.get(key)
+                if value:
+                    selected[key] = str(value)[:300]
+            observations.append({
+                "path": path, "status_code": status, "headers": selected,
+                "classification": (
+                    "possible_exposure_review_required" if status == 200
+                    else "protected_or_present_review_required" if status in (401, 403)
+                    else "redirect_not_followed" if 300 <= status < 400
+                    else "not_confirmed" if status in (404, 405)
+                    else "informational"
+                ),
+            })
+        finally:
+            response.close()
+        time.sleep(0.25)
+    return {
+        "tool": "web_exposure_metadata", "available": True, "returncode": 0,
+        "output": json.dumps({
+            "method": "HEAD only", "response_bodies_read": False,
+            "redirects_followed": False, "observations": observations,
+            "interpretation": "HTTP status alone does not confirm a vulnerability; manually validate any possible exposure.",
+        }, ensure_ascii=False)[:12000],
+    }
+
+
+
 def run_live_surface_assessment(target: str) -> dict:
     """Run a bounded, fixed-argument TCP/TLS/web fingerprint assessment on an allowlisted host."""
     parsed = urllib.parse.urlparse(target)
@@ -228,7 +285,11 @@ def run_live_surface_assessment(target: str) -> dict:
             if isinstance(partial, bytes):
                 partial = partial.decode("utf-8", errors="replace")
             results.append({"tool": name, "available": True, "returncode": 124, "output": (str(partial) + "\nTimed out; partial output only.")[:12000]})
-    return {"target": host, "results": results, "scope": "exact allowlisted host; fixed low-rate TCP/TLS/web fingerprint checks", "note": "No exploitation, credential attempts, directory brute force, denial-of-service, or state-changing requests were run."}
+    try:
+        results.append(run_web_exposure_metadata("https://" + host + "/"))
+    except Exception as exc:
+        results.append({"tool": "web_exposure_metadata", "available": True, "returncode": 1, "output": str(exc)[:1000]})
+    return {"target": host, "results": results, "scope": "exact allowlisted host; fixed low-rate TCP/TLS/web fingerprint checks plus HEAD-only exposure metadata checks", "note": "No exploitation, credential attempts, directory brute force, denial-of-service, response-body retrieval, redirects, or state-changing requests were run."}
 
 
 
