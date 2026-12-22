@@ -386,43 +386,72 @@ async def chat(request: ChatRequest) -> dict:
             "code": "model_not_configured",
             "message": "هنوز هیچ ارائه‌دهنده مدل هوش مصنوعی در تنظیمات سرور تعریف نشده است.",
         })
-    messages = [{"role": "system", "content": (("راهنمای قابل ویرایش کاربر:\\n" + request.custom_prompt.strip() + "\\n\\n") if request.custom_prompt.strip() else "") + SYSTEM_PROMPT}]
-    messages.extend(item.model_dump() for item in request.messages)
+    base_messages = [{"role": "system", "content": (("راهنمای قابل ویرایش کاربر:\n" + request.custom_prompt.strip() + "\n\n") if request.custom_prompt.strip() else "") + SYSTEM_PROMPT}]
+    base_messages.extend(item.model_dump() for item in request.messages)
     last_error: Exception | None = None
+    max_continuations = 2
+    max_output_tokens = 3000
+
     for index, provider in enumerate(providers):
-        payload = {
-            "model": provider["model"],
-            "messages": messages,
-            "temperature": 0.3,
-            "stream": False,
-        }
+        conversation = list(base_messages)
+        answer_parts: list[str] = []
+        continuation_count = 0
+        model_name = provider["model"]
+        finish_reason: str | None = None
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=15.0)) as client:
-                response = await client.post(
-                    f"{provider['base_url']}/chat/completions",
-                    headers={"Authorization": f"Bearer {provider['api_key']}"},
-                    json=payload,
-                )
-                response.raise_for_status()
-                data = response.json()
-            answer = data["choices"][0]["message"]["content"]
-            if not isinstance(answer, str) or not answer.strip():
-                raise ValueError("Provider returned an empty response")
+            async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=20.0)) as client:
+                while True:
+                    payload = {
+                        "model": provider["model"],
+                        "messages": conversation,
+                        "temperature": 0.3,
+                        "max_tokens": max_output_tokens,
+                        "stream": False,
+                    }
+                    response = await client.post(
+                        f"{provider['base_url']}/chat/completions",
+                        headers={"Authorization": f"Bearer {provider['api_key']}"},
+                        json=payload,
+                    )
+                    response.raise_for_status()
+                    data = response.json()
+                    choices = data.get("choices") or []
+                    if not choices or not isinstance(choices[0], dict):
+                        raise ValueError("Provider returned no chat choice")
+                    message = choices[0].get("message") or {}
+                    piece = message.get("content")
+                    if not isinstance(piece, str) or not piece.strip():
+                        raise ValueError("Provider returned an empty response")
+                    answer_parts.append(piece)
+                    model_name = data.get("model") or model_name
+                    finish_reason = choices[0].get("finish_reason")
+                    if finish_reason != "length" or continuation_count >= max_continuations:
+                        break
+                    conversation.append({"role": "assistant", "content": piece})
+                    conversation.append({
+                        "role": "user",
+                        "content": "ادامه پاسخ قبلی را دقیقاً از محل توقف ادامه بده. مطالب قبلی را تکرار نکن، ساختار و جزئیات را حفظ کن و پاسخ را با جمع‌بندی نهایی کامل کن.",
+                    })
+                    continuation_count += 1
+
             return {
-                "reply": answer,
-                "model": data.get("model") or provider["model"],
+                "reply": "\n\n".join(answer_parts),
+                "model": model_name,
                 "provider": provider["name"],
                 "fallback_used": index > 0,
+                "finish_reason": finish_reason,
+                "completion_status": "truncated" if finish_reason == "length" else ("complete" if finish_reason == "stop" else "incomplete"),
+                "continuation_count": continuation_count,
             }
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
             last_error = exc
             continue
     if isinstance(last_error, httpx.TimeoutException):
-        message = "پاسخ هیچ‌یک از مدل‌ها در مهلت تعیین‌شده دریافت نشد؛ بعداً دوباره تلاش کن."
+        message = "پاسخ مدل در مهلت تعیین‌شده دریافت نشد؛ بعداً دوباره تلاش کن."
     elif isinstance(last_error, httpx.HTTPStatusError):
-        message = f"همه ارائه‌دهندگان مدل ناموفق بودند؛ آخرین خطای HTTP: {last_error.response.status_code}."
+        message = f"ارائه‌دهنده مدل خطای HTTP برگرداند: {last_error.response.status_code}."
     else:
-        message = "همه ارائه‌دهندگان مدل ناموفق بودند یا پاسخ قابل‌خواندن ندادند."
+        message = "ارائه‌دهنده مدل پاسخ قابل‌خواندن نداد."
     raise HTTPException(status_code=502, detail=message) from last_error
 
 
