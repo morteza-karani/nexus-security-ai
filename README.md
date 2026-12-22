@@ -4,7 +4,7 @@ A Persian-first, multi-agent assistant for **authorized security research and re
 
 ## Project status
 
-**Milestone 1 — chat API and web interface.** The repository includes a responsive Persian RTL chat UI and a FastAPI backend. The backend supports OpenAI-compatible chat-completions providers configured through server-side environment variables. No provider credentials are stored in the browser or repository.
+**Milestone 1 — chat API and web interface.** The repository includes a responsive Persian RTL chat UI and a FastAPI backend. The backend supports ordered OpenAI-compatible chat-completions providers with automatic failover. Provider credentials remain server-side and are never exposed to the browser or repository.
 
 The app does not claim to perform live scans. Security testing tools are not connected yet.
 
@@ -27,7 +27,13 @@ Set these environment variables in the server environment (never in frontend Jav
 
 - `NEXUS_API_BASE_URL`: provider API base URL, without the trailing `/chat/completions` path.
 - `NEXUS_API_KEY`: secret provider key.
-- `NEXUS_MODEL`: exact model identifier supported by the provider.
+- `NEXUS_MODEL`: exact model identifier supported by the primary provider.
+- `NEXUS_FALLBACK_API_BASE_URL`: optional fallback provider base URL, without `/chat/completions`.
+- `NEXUS_FALLBACK_API_KEY`: optional fallback provider secret key.
+- `NEXUS_FALLBACK_MODEL`: optional fallback model identifier.
+- `NEXUS_PRIMARY_PROVIDER_NAME` / `NEXUS_FALLBACK_PROVIDER_NAME`: optional display names.
+
+For Gemini API, use `https://generativelanguage.googleapis.com/v1beta/openai` as the fallback base URL and a model enabled for your AI Studio project's free-tier quota (for example, check the current Gemini Flash model list). NEXUS tries the primary provider first and switches to the fallback if the request fails. Provider quotas and free access are account-specific; failover does not make paid models free.
 
 Example for Windows CMD (values are placeholders; do not commit real keys):
 
