@@ -155,6 +155,7 @@ async function loadHackerOneScope(handle) {
     if (!response.ok) throw new Error(data.detail || 'دریافت Scope ناموفق بود.');
     const eligible = (data.assets || []).filter(asset => asset.eligible);
     hackeroneAsset.replaceChildren(new Option('دارایی مجاز را انتخاب کن', ''));
+    let selectableCount = 0;
     for (const asset of eligible) {
       const raw = asset.asset_identifier;
       let host = '';
@@ -164,9 +165,9 @@ async function loadHackerOneScope(handle) {
           if (parsed.protocol === 'https:' && !parsed.username && !parsed.password && (!parsed.port || parsed.port === '443') && (parsed.pathname === '/' || parsed.pathname === '') && !parsed.search && !parsed.hash) host = parsed.hostname.toLowerCase();
         }
       } catch {}
-      if (host) hackeroneAsset.add(new Option(raw + ' · ' + (asset.asset_type || 'asset'), host));
+      if (host) { hackeroneAsset.add(new Option(raw + ' · ' + (asset.asset_type || 'asset'), host)); selectableCount++; }
     }
-    hackeroneAsset.disabled = eligible.length === 0;
+    hackeroneAsset.disabled = selectableCount === 0;
     hackeroneScopeStatus.textContent = 'Scope برنامه ' + handle + ': ' + data.eligible_count + ' دارایی مجاز و ' + data.ineligible_count + ' دارایی غیرمجاز. موارد wildcard خودکار گسترش داده نمی‌شوند؛ متن policy را قبل از تست بخوان.';
     if (!eligible.length) notify('دارایی واجد شرایطی در Scope ساختاریافته پیدا نشد.');
   } catch (error) {
@@ -219,6 +220,11 @@ async function runToolBuilderRequest(message, request) {
     return;
   }
   const target = targetInput.value.trim();
+  const program_handle = hackeroneProgram?.value || '';
+  if (!program_handle) {
+    notify('ابتدا برنامه HackerOne را انتخاب و Scope زنده آن را بارگذاری کن.');
+    return;
+  }
   if (!target) {
     notify('ابتدا دامنه مجاز را در کادر هدف وارد کن.');
     return;
