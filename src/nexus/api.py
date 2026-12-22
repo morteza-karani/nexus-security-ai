@@ -432,6 +432,7 @@ _AGENT_MAX_QUEUE = 50
 
 
 class AgentJobRequest(BaseModel):
+    program_handle: str = Field(min_length=1, max_length=120)
     target: str = Field(min_length=3, max_length=253)
     tool: Literal["http_headers", "tool_inventory", "passive_recon", "package_inventory", "live_surface_assessment"] = "http_headers"
     authorization_confirmed: bool
@@ -463,6 +464,8 @@ async def create_agent_job(payload: AgentJobRequest, request: Request) -> dict:
     if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
     await _public_dns_check(host)
+    from nexus.hackerone_api import assert_eligible_host
+    await assert_eligible_host(payload.program_handle, host)
     if len(_agent_pending) >= _AGENT_MAX_QUEUE:
         raise HTTPException(status_code=429, detail="صف Agent پر است؛ بعداً دوباره تلاش کن.")
     job_id = uuid.uuid4().hex
@@ -472,7 +475,8 @@ async def create_agent_job(payload: AgentJobRequest, request: Request) -> dict:
         "target": f"https://{host}/",
         "scope_host": host,
         "authorization_confirmed": True,
-        "authorization_method": "per_request_user_attestation",
+        "authorization_method": "hackerone_live_structured_scope_plus_user_confirmation",
+        "program_handle": payload.program_handle,
         "status": "queued",
     }
     _agent_jobs[job_id] = job
