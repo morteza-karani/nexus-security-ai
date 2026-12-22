@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>مدیریت API | NEXUS</title>
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/"><span class="mark">N</span><span>NEXUS<small>مدیریت درگاه API</small></span></a>
+      <span class="secure"><i></i> اتصال امن</span>
+    </header>
+    <section class="intro">
+      <p class="eyebrow">NEXUS DEVELOPER CONSOLE</p>
+      <h1>مدیریت کلیدهای API</h1>
+      <p>کلید بساز، سهمیه روزانه تعیین کن و مصرف را زیر نظر بگیر.</p>
+    </section>
+    <section class="panel auth-panel" id="auth-panel">
+      <div><h2>ورود مدیر</h2><p>کلید مدیریتی NEXUS را وارد کن. این مقدار فقط تا زمان بستن یا تازه‌سازی همین صفحه در حافظه می‌ماند.</p></div>
+      <form id="auth-form" class="auth-form">
+        <label for="admin-key">کلید مدیریتی</label>
+        <input id="admin-key" type="password" autocomplete="off" placeholder="NEXUS_API_ADMIN_KEY" required>
+        <button class="primary" type="submit">ورود و مشاهده کلیدها</button>
+        <p class="error" id="auth-error" role="alert"></p>
+      </form>
+    </section>
+    <section id="workspace" hidden>
+      <div class="stats">
+        <article class="stat"><span>کلیدهای ثبت‌شده</span><strong id="total-count">۰</strong></article>
+        <article class="stat"><span>کلیدهای فعال</span><strong id="active-count">۰</strong></article>
+        <article class="stat"><span>درخواست‌های امروز</span><strong id="request-count">۰</strong></article>
+      </div>
+      <section class="panel create-panel">
+        <div><h2>ساخت کلید جدید</h2><p>کلید کامل فقط یک بار نمایش داده می‌شود؛ همان لحظه آن را کپی و نگهداری کن.</p></div>
+        <form id="create-form" class="create-form">
+          <label>نام کلید<input id="key-name" maxlength="80" value="my-app" required></label>
+          <label>سهمیه روزانه<input id="daily-limit" type="number" min="1" max="10000" value="100" required></label>
+          <button class="primary" type="submit">＋ ساخت کلید</button>
+        </form>
+        <div class="key-result" id="key-result" hidden>
+          <div><strong>کلید جدید ساخته شد</strong><p>این مقدار را همین حالا کپی کن؛ بعداً قابل بازیابی نیست.</p></div>
+          <code id="new-key"></code>
+          <button class="secondary" id="copy-key" type="button">کپی کلید</button>
+        </div>
+        <p class="error" id="create-error" role="alert"></p>
+      </section>
+      <section class="panel list-panel">
+        <div class="section-head"><div><h2>کلیدهای API</h2><p>مدیریت وضعیت و مشاهده مصرف روزانه</p></div><button class="secondary" id="refresh" type="button">↻ تازه‌سازی</button></div>
+        <div class="table-wrap"><table><thead><tr><th>نام</th><th>پیشوند</th><th>سهمیه روزانه</th><th>مصرف امروز</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody id="keys-body"><tr><td colspan="6">در حال بارگذاری…</td></tr></tbody></table></div>
+      </section>
+      <button class="logout" id="logout" type="button">خروج از پنل</button>
+    </section>
+    <footer>© NEXUS Security AI · کلید مدیریتی را با هیچ‌کس به اشتراک نگذار.</footer>
+  </main>
+  <script src="/admin.js" defer></script>
+</body>
+</html>
