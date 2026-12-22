@@ -61,6 +61,7 @@ def discover_tools() -> dict:
                 "name": name,
                 "category": category,
                 "installed": shutil.which(name) is not None,
+                "adapter": ("passive_dns" if name == "dig" else "http_headers" if name == "curl" else "inventory_only"),
             })
     return {"inventory": inventory}
 
