@@ -74,7 +74,8 @@ async def build_tool(payload: BuildToolRequest, request: Request) -> dict:
         "target": f"https://{host}/",
         "scope_host": host,
         "authorization_confirmed": True,
-        "authorization_method": "hackerone_live_structured_scope_plus_user_confirmation",\n        "program_handle": payload.program_handle,
+        "authorization_method": "hackerone_live_structured_scope_plus_user_confirmation",
+        "program_handle": payload.program_handle,
         "tool_request": {"blueprint": blueprint},
         "status": "queued",
     }
