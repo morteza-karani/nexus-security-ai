@@ -330,10 +330,11 @@ def analyze_http_security_posture(header_evidence: dict) -> dict:
             })
     set_cookie = headers.get("set-cookie", "")
     if set_cookie:
+        cookie_parts = [part.strip().lower() for part in set_cookie.split(";")]
         cookie_flags = {
-            "secure": bool(re.search(r"(?:^|;)\\s*secure(?:;|$)", set_cookie, re.I)),
-            "httponly": bool(re.search(r"(?:^|;)\\s*httponly(?:;|$)", set_cookie, re.I)),
-            "samesite": bool(re.search(r"(?:^|;)\\s*samesite=", set_cookie, re.I)),
+            "secure": "secure" in cookie_parts,
+            "httponly": "httponly" in cookie_parts,
+            "samesite": any(part.startswith("samesite=") for part in cookie_parts),
         }
         observations.append({"control": "Cookie attributes", "header": "set-cookie", "attributes": cookie_flags})
         for flag, present in cookie_flags.items():
