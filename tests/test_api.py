@@ -216,3 +216,30 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
     assert submitted.status_code == 200
     completed = client.get(f"/api/agent/status/{job_id}")
     assert completed.json()["job"]["status"] == "completed"
+
+
+def test_chat_provider_is_pinned_to_openrouter_free_router(monkeypatch):
+    from nexus.api import _chat_providers
+
+    monkeypatch.setenv("NEXUS_API_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("NEXUS_API_KEY", "test-openrouter-key")
+    monkeypatch.setenv("NEXUS_MODEL", "some/paid-model")
+    monkeypatch.setenv("NEXUS_FALLBACK_API_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai")
+    monkeypatch.setenv("NEXUS_FALLBACK_API_KEY", "must-not-be-used")
+    monkeypatch.setenv("NEXUS_FALLBACK_MODEL", "gemini-pro")
+
+    providers = _chat_providers()
+
+    assert len(providers) == 1
+    assert providers[0]["name"] == "OpenRouter Free Router"
+    assert providers[0]["model"] == "openrouter/free"
+    assert providers[0]["api_key"] == "test-openrouter-key"
+
+
+def test_chat_provider_rejects_non_openrouter_base_url(monkeypatch):
+    from nexus.api import _chat_providers
+
+    monkeypatch.setenv("NEXUS_API_BASE_URL", "https://example.com/v1")
+    monkeypatch.setenv("NEXUS_API_KEY", "test-key")
+
+    assert _chat_providers() == []
