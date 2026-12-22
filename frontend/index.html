@@ -37,7 +37,7 @@
           <div class="mobile-brand">NEXUS <span>AI</span></div>
           <div class="model-picker"><span class="status-dot"></span> NEXUS Security Analyst <span class="chevron">⌄</span></div>
         </div>
-        <div class="top-right"><span class="mode-label"><i></i> ارزیابی مجاز</span><button class="icon-btn" id="aboutBtn" aria-label="درباره">ⓘ</button></div>
+        <div class="top-right"><span class="mode-label"><i></i> ارزیابی مجاز</span><button class="icon-btn" id="promptSettingsBtn" aria-label="تنظیم مغز عامل" title="تنظیم مغز عامل">⚙</button><button class="icon-btn" id="aboutBtn" aria-label="درباره">ⓘ</button></div>
       </header>
       <section class="chat-area" id="chatArea">
         <div class="welcome" id="welcome">
@@ -74,6 +74,7 @@
       </footer>
     </main>
   </div>
+  <dialog class="prompt-dialog" id="promptDialog"><form method="dialog" class="prompt-panel"><div class="prompt-head"><div><b>تنظیم مغز NEXUS</b><small>شخصیت، تخصص، سبک تحلیل و زبان عامل را ویرایش کن.</small></div><button class="icon-btn" value="cancel" aria-label="بستن">×</button></div><label for="agentPrompt">System Prompt اختصاصی</label><textarea id="agentPrompt" rows="14" spellcheck="false"></textarea><p class="prompt-warning">این متن برای همین مرورگر ذخیره می‌شود. قوانین محدوده مجاز و محدودیت‌های امنیتی سمت سرور قابل حذف نیستند.</p><div class="prompt-actions"><button type="button" class="prompt-reset" id="resetPromptBtn">بازگشت به متن پیش‌فرض</button><span></span><button type="button" class="prompt-save" id="savePromptBtn">ذخیره تنظیمات</button></div></form></dialog>
   <div class="toast" id="toast" role="status"></div>
   <script src="/app.js"></script>
 </body>
