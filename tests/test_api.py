@@ -264,3 +264,98 @@ def test_chat_provider_rejects_non_openrouter_base_url(monkeypatch):
     monkeypatch.setenv("NEXUS_API_KEY", "test-key")
 
     assert _chat_providers() == []
+
+
+
+def test_chat_continues_when_provider_hits_output_limit(monkeypatch):
+    from nexus import api
+
+    monkeypatch.setenv("NEXUS_API_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("NEXUS_API_KEY", "test-openrouter-key")
+    replies = [
+        {"choices": [{"message": {"content": "بخش اول"}, "finish_reason": "length"}], "model": "free/test"},
+        {"choices": [{"message": {"content": "بخش دوم"}, "finish_reason": "stop"}], "model": "free/test"},
+    ]
+    sent_payloads = []
+
+    class FakeResponse:
+        def __init__(self, data):
+            self.data = data
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self.data
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, headers, json):
+            sent_payloads.append(json)
+            return FakeResponse(replies.pop(0))
+
+    monkeypatch.setattr(api.httpx, "AsyncClient", FakeAsyncClient)
+
+    response = client.post(
+        "/api/chat",
+        json={"messages": [{"role": "user", "content": "یک گزارش کامل بده"}]},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["reply"] == "بخش اول\\n\\nبخش دوم"
+    assert body["completion_status"] == "complete"
+    assert body["finish_reason"] == "stop"
+    assert body["continuation_count"] == 1
+    assert sent_payloads[0]["max_tokens"] == 3000
+    assert sent_payloads[1]["messages"][-2] == {"role": "assistant", "content": "بخش اول"}
+    assert "ادامه پاسخ قبلی" in sent_payloads[1]["messages"][-1]["content"]
+
+
+def test_chat_reports_truncated_when_continuation_budget_is_exhausted(monkeypatch):
+    from nexus import api
+
+    monkeypatch.setenv("NEXUS_API_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("NEXUS_API_KEY", "test-openrouter-key")
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": "قسمت"}, "finish_reason": "length"}], "model": "free/test"}
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            self.calls = 0
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url, headers, json):
+            self.calls += 1
+            return FakeResponse()
+
+    monkeypatch.setattr(api.httpx, "AsyncClient", FakeAsyncClient)
+
+    response = client.post(
+        "/api/chat",
+        json={"messages": [{"role": "user", "content": "یک گزارش کامل بده"}]},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["completion_status"] == "truncated"
+    assert body["finish_reason"] == "length"
+    assert body["continuation_count"] == 2
