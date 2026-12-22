@@ -71,3 +71,20 @@ MIT license. See [LICENSE](LICENSE).
 The chat accepts slash commands such as `/build a bounded TLS certificate metadata checker`. The configured OpenRouter model proposes a declarative workflow; NEXUS validates it against a small fixed operation set and the connected Kali Agent stores it in `~/.nexus/tool_registry/`. The operator supplies the exact HTTPS target for each job; no static target list is required. Each request requires explicit authorization confirmation and public-DNS validation.
 
 This milestone stores validated blueprints, **not executable generated code**. A blueprint remains disabled until a fixed adapter is implemented, tested, reviewed, and explicitly registered. Arbitrary shell execution and model-authored Python are intentionally unavailable.
+
+
+## Dynamic HackerOne scope integration
+
+NEXUS can read the programs and structured assets visible to a dedicated HackerOne API account. Configure these secrets on the server (for example, Render Environment):
+
+- `HACKERONE_USERNAME`: HackerOne API account username.
+- `HACKERONE_API_TOKEN`: a dedicated API token with the minimum read permissions needed for programs and structured scopes.
+
+Read-only endpoints:
+
+- `GET /api/integrations/hackerone/programs`
+- `GET /api/integrations/hackerone/programs/{handle}/scope`
+
+The web interface can load the account's programs, then show assets marked eligible or ineligible by HackerOne. Only eligible structured-scope assets are offered in the target selector. Wildcards are not expanded into guessed subdomains. The integration does not submit reports or change HackerOne data.
+
+This is a dynamic scope feed, not blanket permission to test every asset. Program policy, asset eligibility, exclusions, rate limits, and current program state must be reviewed before testing. The existing per-run authorization confirmation and server-side public-DNS checks remain in force. A structured-scope entry alone does not override program policy or authorize destructive, credential-based, or denial-of-service testing.
