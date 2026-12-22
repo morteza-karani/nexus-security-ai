@@ -609,6 +609,21 @@ async def home():
     return FileResponse(FRONTEND / "index.html")
 
 
+@app.get("/admin")
+async def admin_page():
+    return FileResponse(FRONTEND / "admin.html")
+
+
+@app.get("/admin.css")
+async def admin_styles():
+    return FileResponse(FRONTEND / "admin.css", media_type="text/css")
+
+
+@app.get("/admin.js")
+async def admin_javascript():
+    return FileResponse(FRONTEND / "admin.js", media_type="application/javascript")
+
+
 @app.get("/styles.css")
 async def styles():
     return FileResponse(FRONTEND / "styles.css", media_type="text/css")
