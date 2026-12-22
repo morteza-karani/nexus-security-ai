@@ -127,6 +127,17 @@ async def program_scope(handle: str) -> dict:
     if not handle or len(handle) > 120 or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for ch in handle):
         raise HTTPException(status_code=400, detail="شناسه برنامه معتبر نیست.")
     rows = await _get_all(f"/hackers/programs/{handle}/structured_scopes", {"page[size]": 100})
+    details = await _get(f"/hackers/programs/{handle}")
+    program_data = details.get("data") or {}
+    program_attrs = program_data.get("attributes") or {}
+    exclusion_rows = await _get_all(f"/hackers/programs/{handle}/scope_exclusions", {"page[size]": 100})
+    exclusions = []
+    for item in exclusion_rows:
+        attrs = item.get("attributes") or {}
+        exclusions.append({
+            "category": str(attrs.get("category") or "")[:200],
+            "details": str(attrs.get("details") or "")[:2000],
+        })
     assets = []
     for item in rows:
         if not isinstance(item, dict):
@@ -149,6 +160,12 @@ async def program_scope(handle: str) -> dict:
         })
     return {
         "provider": "HackerOne", "program_handle": handle,
+        "program_state": str(program_attrs.get("state") or ""),
+        "submission_state": str(program_attrs.get("submission_state") or ""),
+        "policy": str(program_attrs.get("policy") or "")[:20000],
+        "ai_safe_harbor": bool(program_attrs.get("ai_safe_harbor")),
+        "gold_standard_safe_harbor": bool(program_attrs.get("gold_standard_safe_harbor")),
+        "scope_exclusions": exclusions,
         "count": len(assets), "assets": assets,
         "eligible_count": sum(1 for item in assets if item["eligible"]),
         "ineligible_count": sum(1 for item in assets if not item["eligible"]),
