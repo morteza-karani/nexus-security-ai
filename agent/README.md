@@ -56,3 +56,17 @@ curl -sS "$NEXUS_API_URL/api/agent/jobs/JOB_ID" \
 ```
 
 The result contains the detected tool names, categories, and installed flags. It does not expose local filesystem paths.
+
+
+## Fixed passive DNS adapter
+
+The `passive_recon` job runs only five fixed DNS record lookups (A, AAAA, MX, NS, TXT) through `dig` for the exact allowlisted hostname. It does not crawl, scan ports, enumerate paths, authenticate, exploit, or accept arbitrary command arguments. Each query has a short timeout and bounded output. The API sanitizer retains only the record type, bounded output, and return code.
+
+Queue it with:
+
+```bash
+curl -sS -X POST "$NEXUS_API_URL/api/agent/jobs" \
+  -H "Authorization: Bearer $NEXUS_AGENT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"target":"app.heavendesigns.in","tool":"passive_recon","authorization_confirmed":true}'
+```
