@@ -1,0 +1,10 @@
+{
+  "program": "Example-owned-lab",
+  "authorized": false,
+  "allowed_hosts": [
+    "app.example.test"
+  ],
+  "excluded_hosts": [],
+  "active_testing_allowed": false,
+  "max_requests_per_minute": 0
+}
