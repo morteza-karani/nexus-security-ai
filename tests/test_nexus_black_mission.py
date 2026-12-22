@@ -52,7 +52,7 @@ def test_nexus_black_mission_continues_and_marks_partial_failure(monkeypatch):
     assert report["total_stages"] == 4
     assert report["stages"][1]["status"] == "failed"
     assert "synthetic test failure" in report["stages"][1]["error"]
-    assert report["stages"][2]["status"] == "failed"
+    assert report["stages"][2]["status"] == "skipped"
     assert report["stages"][3]["status"] == "completed"
 
 
@@ -82,3 +82,20 @@ def test_http_security_posture_checks_cookie_flags_conservatively():
     assert "Cookie missing Secure attribute" in titles
     assert "Cookie missing Httponly attribute" in titles
     assert "Cookie missing Samesite attribute" in titles
+
+def test_planner_stops_active_surface_checks_after_rate_limit(monkeypatch):
+    monkeypatch.setattr(kali_agent, "validate_scoped_target", lambda *args: (None, "authorized.example"))
+    monkeypatch.setattr(kali_agent, "run_passive_recon", lambda *args: {"records": []})
+    monkeypatch.setattr(kali_agent, "run_http_headers", lambda *args: {"status_code": 429, "headers": {}})
+    monkeypatch.setattr(kali_agent, "run_live_surface_assessment", lambda *args: (_ for _ in ()).throw(AssertionError("active scan must stop")))
+
+    report = kali_agent.run_autonomous_assessment(
+        "https://authorized.example/",
+        "authorized.example",
+        True,
+    )
+
+    assert report["mission_status"] == "partial"
+    assert report["stages"][-1]["stage"] == "live_surface"
+    assert report["stages"][-1]["status"] == "skipped"
+    assert any(item["decision"] == "stop_active_checks" for item in report["next_step_decisions"])
