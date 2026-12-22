@@ -18,6 +18,7 @@ router = APIRouter()
 
 
 class BuildToolRequest(BaseModel):
+    program_handle: str = Field(min_length=1, max_length=120)
     target: str = Field(min_length=3, max_length=253)
     request: str = Field(min_length=3, max_length=3000)
     authorization_confirmed: bool
@@ -43,6 +44,7 @@ async def build_tool(payload: BuildToolRequest, request: Request) -> dict:
     if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
     await _public_dns_check(host)
+    await assert_eligible_host(payload.program_handle, host)
     if len(_agent_pending) >= _AGENT_MAX_QUEUE:
         raise HTTPException(status_code=429, detail="صف Agent پر است؛ بعداً دوباره تلاش کن.")
 
