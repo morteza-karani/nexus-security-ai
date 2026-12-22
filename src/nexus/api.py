@@ -611,7 +611,9 @@ async def submit_agent_result(payload: AgentResultRequest, request: Request) -> 
                         evidence = {"summary": str(evidence)[:1000]}
                 safe_stages.append({
                     "stage": str(stage.get("stage", ""))[:60],
+                    "purpose": str(stage.get("purpose", ""))[:240],
                     "status": str(stage.get("status", ""))[:20],
+                    "duration_seconds": min(max(float(stage.get("duration_seconds", 0)), 0), 3600),
                     "evidence": evidence,
                     "error": str(stage.get("error", ""))[:500] or None,
                 })
