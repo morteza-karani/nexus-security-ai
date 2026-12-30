@@ -22,8 +22,10 @@ def test_chat_requires_provider_configuration(monkeypatch):
     monkeypatch.delenv("NEXUS_API_KEY", raising=False)
     monkeypatch.delenv("NEXUS_MODEL", raising=False)
 
+    monkeypatch.setenv("NEXUS_CHAT_API_TOKEN", "test-chat-token")
     response = client.post(
         "/api/chat",
+        headers={"Authorization": "Bearer test-chat-token"},
         json={"messages": [{"role": "user", "content": "سلام"}]},
     )
 
@@ -175,11 +177,11 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
     api._agent_jobs.clear()
     api._agent_pending.clear()
     _dispatch_last_run.clear()
-
+    monkeypatch.setenv("NEXUS_AGENT_TOKEN", "test-agent-token")
 
     cross_origin = client.post(
         "/api/agent/dispatch",
-        headers={"Origin": "https://attacker.example", "Host": "nexus-security-ai-cqwz.onrender.com"},
+        headers={"Origin": "https://attacker.example", "Host": "nexus-security-ai-cqwz.onrender.com", "Authorization": "Bearer test-agent-token"},
         json={
             "program_handle": "test-program",
             "target": "app.heavendesigns.in",
@@ -191,7 +193,7 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
 
     denied = client.post(
         "/api/agent/dispatch",
-        headers={"Origin": "https://nexus-security-ai-cqwz.onrender.com", "Host": "nexus-security-ai-cqwz.onrender.com"},
+        headers={"Origin": "https://nexus-security-ai-cqwz.onrender.com", "Host": "nexus-security-ai-cqwz.onrender.com", "Authorization": "Bearer test-agent-token"},
         json={
             "program_handle": "test-program",
             "target": "app.heavendesigns.in",
@@ -214,7 +216,7 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
     assert created.status_code == 200
     job_id = created.json()["job"]["job_id"]
 
-    queued = client.get(f"/api/agent/status/{job_id}")
+    queued = client.get(f"/api/agent/status/{job_id}", headers={"Authorization": "Bearer test-agent-token"})
     assert queued.status_code == 200
     assert queued.json()["job"]["status"] == "queued"
 
