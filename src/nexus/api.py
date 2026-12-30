@@ -157,8 +157,9 @@ async def health() -> dict:
 
 @app.post("/api/assessment")
 async def live_assessment(request: AssessmentRequest, http_request: Request) -> dict:
-    if not request.authorization_confirmed:
-        raise HTTPException(status_code=403, detail="برای شروع، مجوز تست این هدف را تأیید کن.")
+    if not request.authorization_confirmed or not request.program_handle:
+        raise HTTPException(status_code=403, detail="اجرای ارزیابی فقط با تأیید سروری Scope یک برنامه مجاز و تأیید کاربر امکان‌پذیر است.")
+
     parsed = urlparse(request.target if "://" in request.target else "https://" + request.target)
     host = (parsed.hostname or "").lower().rstrip(".")
     if parsed.scheme != "https" or not host or parsed.username or parsed.password or parsed.port not in (None, 443):
@@ -173,9 +174,8 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.") from exc
     if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
-    if request.program_handle:
-        from nexus.hackerone_api import assert_eligible_host
-        await assert_eligible_host(request.program_handle, host)
+    from nexus.hackerone_api import assert_eligible_host
+    await assert_eligible_host(request.program_handle, host)
 
     client_ip = http_request.client.host if http_request.client else "unknown"
     now = asyncio.get_running_loop().time()
@@ -397,8 +397,19 @@ def _chat_providers() -> list[dict[str, str]]:
     return providers
 
 
+def _require_chat_token(request: Request) -> None:
+    """Fail closed: browser/API chat is disabled until an operator provisions a secret."""
+    expected = os.getenv("NEXUS_CHAT_API_TOKEN", "").strip()
+    supplied = request.headers.get("authorization", "")
+    if not expected:
+        raise HTTPException(status_code=503, detail="NEXUS_CHAT_API_TOKEN must be configured before chat is enabled")
+    if not supplied.startswith("Bearer ") or not secrets.compare_digest(supplied[7:].strip(), expected):
+        raise HTTPException(status_code=401, detail="Chat authentication failed")
+
+
 @app.post("/api/chat")
-async def chat(request: ChatRequest) -> dict:
+async def chat(request: ChatRequest, http_request: Request) -> dict:
+    _require_chat_token(http_request)
     providers = _chat_providers()
     if not providers:
         raise HTTPException(status_code=503, detail={
