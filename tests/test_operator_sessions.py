@@ -45,7 +45,9 @@ def test_login_rejects_wrong_password_and_cross_origin(monkeypatch):
 
 
 def test_browser_chat_accepts_valid_session_but_rejects_cross_origin(monkeypatch):
+    from nexus import api
     configure(monkeypatch)
+    monkeypatch.setattr(api, "_chat_providers", lambda: [])
     login = client.post(
         "/api/session/login",
         headers={"Origin": "https://testserver", "Host": "testserver"},
