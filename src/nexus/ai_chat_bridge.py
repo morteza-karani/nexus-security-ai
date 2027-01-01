@@ -10,7 +10,7 @@ import json
 import os
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from nexus.ai_local import LlamaCppHTTPProvider
 from nexus.ai_runtime import (
@@ -22,13 +22,20 @@ from nexus.ai_runtime import (
 )
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class OpenRouterFreeProvider:
     """Explicitly free-only OpenRouter adapter; no paid model IDs are accepted."""
 
     def __init__(self, api_key: str, *, base_url: str, timeout_seconds: float = 30.0) -> None:
         parsed = urlsplit(base_url)
-        if parsed.scheme != "https" or parsed.hostname != "openrouter.ai" or parsed.path not in ("", "/api/v1"):
-            raise ValueError("Cloud endpoint must be the official OpenRouter HTTPS API.")
+        if (parsed.scheme != "https" or parsed.hostname != "openrouter.ai"
+                or parsed.path not in ("", "/api/v1") or parsed.username
+                or parsed.password or parsed.query or parsed.fragment):
+            raise ValueError("Cloud endpoint must be the official OpenRouter HTTPS API without credentials or URL extras.")
         if not api_key.strip():
             raise ValueError("OpenRouter API key is required when the free cloud route is enabled.")
         if not 0 < timeout_seconds <= 60:
@@ -37,6 +44,7 @@ class OpenRouterFreeProvider:
         self.api_key = api_key.strip()
         self.timeout_seconds = timeout_seconds
         self.info = ProviderInfo("OpenRouter Free Router", "openrouter/free", "free")
+        self._opener = build_opener(_NoRedirect)
 
     def health(self) -> bool:
         # Do not make a billable or network probe just to select a provider.
@@ -61,7 +69,7 @@ class OpenRouterFreeProvider:
             method="POST",
         )
         try:
-            with urlopen(http_request, timeout=self.timeout_seconds) as response:
+            with self._opener.open(http_request, timeout=self.timeout_seconds) as response:
                 result = json.loads(response.read(1_000_000).decode("utf-8"))
         except (HTTPError, URLError, TimeoutError, OSError, ValueError) as exc:
             raise RuntimeError("OpenRouter free route request failed.") from exc
