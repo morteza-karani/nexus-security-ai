@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import ipaddress
 import logging
 import os
 import re
 import socket
 import secrets
+import time
 import uuid
 from collections import deque
 from pathlib import Path
@@ -15,7 +18,7 @@ from typing import Literal
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -51,6 +54,89 @@ def initialize_nexus_api_database() -> None:
 
 # Minimal in-memory rate limit; each target is supplied and authorized per request.
 _assessment_last_run: dict[str, float] = {}
+
+
+SESSION_COOKIE = "nexus_session"
+SESSION_TTL_SECONDS = 12 * 60 * 60
+
+
+class SessionLoginRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=512)
+
+
+def _session_signature(issued_at: int, secret: str) -> str:
+    return hmac.new(secret.encode("utf-8"), str(issued_at).encode("ascii"), hashlib.sha256).hexdigest()
+
+
+def _valid_operator_session(request: Request) -> bool:
+    secret = os.getenv("NEXUS_UI_SESSION_SECRET", "").strip()
+    raw = request.cookies.get(SESSION_COOKIE, "")
+    if len(secret) < 32 or "." not in raw:
+        return False
+    issued_raw, supplied = raw.split(".", 1)
+    if not issued_raw.isdigit() or len(supplied) != 64:
+        return False
+    issued_at = int(issued_raw)
+    now = int(time.time())
+    if issued_at > now + 60 or now - issued_at > SESSION_TTL_SECONDS:
+        return False
+    return hmac.compare_digest(supplied, _session_signature(issued_at, secret))
+
+
+def _require_operator_session(request: Request) -> None:
+    if not _valid_operator_session(request):
+        raise HTTPException(status_code=401, detail="برای استفاده از NEXUS ابتدا وارد حساب اپراتور شو.")
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        origin = request.headers.get("origin", "")
+        parsed = urlparse(origin)
+        request_host = request.headers.get("host", "").lower()
+        if not origin or parsed.scheme not in {"https", "http"} or parsed.netloc.lower() != request_host:
+            raise HTTPException(status_code=403, detail="درخواست تغییردهنده باید از مبدأ اصلی NEXUS ارسال شود.")
+
+
+_login_attempts: dict[str, list[int]] = {}
+
+
+@app.post("/api/session/login")
+async def login_operator(payload: SessionLoginRequest, request: Request, response: Response) -> dict:
+    expected = os.getenv("NEXUS_UI_PASSWORD", "").strip()
+    secret = os.getenv("NEXUS_UI_SESSION_SECRET", "").strip()
+    if not expected or len(secret) < 32:
+        raise HTTPException(status_code=503, detail="NEXUS_UI_PASSWORD و NEXUS_UI_SESSION_SECRET باید در تنظیمات امن سرور تعریف شوند.")
+    origin = request.headers.get("origin", "")
+    parsed = urlparse(origin)
+    if not origin or parsed.scheme not in {"https", "http"} or parsed.netloc.lower() != request.headers.get("host", "").lower():
+        raise HTTPException(status_code=403, detail="ورود فقط از مبدأ اصلی NEXUS مجاز است.")
+    client_ip = request.client.host if request.client else "unknown"
+    now = int(time.time())
+    attempts = [stamp for stamp in _login_attempts.get(client_ip, []) if now - stamp < 900]
+    _login_attempts[client_ip] = attempts
+    if len(attempts) >= 5:
+        raise HTTPException(status_code=429, detail="تعداد تلاش ورود بیش از حد است؛ ۱۵ دقیقه بعد دوباره تلاش کن.")
+    if not hmac.compare_digest(payload.password, expected):
+        attempts.append(now)
+        raise HTTPException(status_code=401, detail="رمز اپراتور صحیح نیست.")
+    _login_attempts.pop(client_ip, None)
+    issued_at = int(time.time())
+    value = f"{issued_at}.{_session_signature(issued_at, secret)}"
+    response.set_cookie(
+        SESSION_COOKIE, value, max_age=SESSION_TTL_SECONDS, httponly=True,
+        secure=os.getenv("NEXUS_COOKIE_SECURE", "true").strip().lower() not in {"0", "false", "no"},
+        samesite="strict", path="/",
+    )
+    return {"authenticated": True, "expires_in": SESSION_TTL_SECONDS}
+
+
+@app.get("/api/session/status")
+async def session_status(request: Request) -> dict:
+    return {"authenticated": _valid_operator_session(request)}
+
+
+@app.post("/api/session/logout")
+async def logout_operator(request: Request, response: Response) -> dict:
+    _require_operator_session(request)
+    response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, secure=os.getenv("NEXUS_COOKIE_SECURE", "true").strip().lower() not in {"0", "false", "no"}, samesite="strict")
+    return {"authenticated": False}
 
 
 class ChatMessage(BaseModel):
@@ -157,8 +243,10 @@ async def health() -> dict:
 
 @app.post("/api/assessment")
 async def live_assessment(request: AssessmentRequest, http_request: Request) -> dict:
-    if not request.authorization_confirmed:
-        raise HTTPException(status_code=403, detail="برای شروع، مجوز تست این هدف را تأیید کن.")
+    _require_operator_session(http_request)
+    if not request.authorization_confirmed or not request.program_handle:
+        raise HTTPException(status_code=403, detail="اجرای ارزیابی فقط با تأیید سروری Scope یک برنامه مجاز و تأیید کاربر امکان‌پذیر است.")
+
     parsed = urlparse(request.target if "://" in request.target else "https://" + request.target)
     host = (parsed.hostname or "").lower().rstrip(".")
     if parsed.scheme != "https" or not host or parsed.username or parsed.password or parsed.port not in (None, 443):
@@ -173,9 +261,8 @@ async def live_assessment(request: AssessmentRequest, http_request: Request) -> 
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.") from exc
     if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*", host):
         raise HTTPException(status_code=400, detail="نام دامنه معتبر نیست.")
-    if request.program_handle:
-        from nexus.hackerone_api import assert_eligible_host
-        await assert_eligible_host(request.program_handle, host)
+    from nexus.hackerone_api import assert_eligible_host
+    await assert_eligible_host(request.program_handle, host)
 
     client_ip = http_request.client.host if http_request.client else "unknown"
     now = asyncio.get_running_loop().time()
@@ -397,8 +484,22 @@ def _chat_providers() -> list[dict[str, str]]:
     return providers
 
 
+def _require_chat_token(request: Request) -> None:
+    """Accept a signed same-origin operator session or the legacy server API token."""
+    if _valid_operator_session(request):
+        _require_operator_session(request)
+        return
+    expected = os.getenv("NEXUS_CHAT_API_TOKEN", "").strip()
+    supplied = request.headers.get("authorization", "")
+    if not expected:
+        raise HTTPException(status_code=503, detail="NEXUS_CHAT_API_TOKEN or an operator session must be configured")
+    if not supplied.startswith("Bearer ") or not secrets.compare_digest(supplied[7:].strip(), expected):
+        raise HTTPException(status_code=401, detail="Chat authentication failed")
+
+
 @app.post("/api/chat")
-async def chat(request: ChatRequest) -> dict:
+async def chat(request: ChatRequest, http_request: Request) -> dict:
+    _require_chat_token(http_request)
     providers = _chat_providers()
     if not providers:
         raise HTTPException(status_code=503, detail={
@@ -869,4 +970,4 @@ from nexus.tool_builder_api import router as tool_builder_router
 app.include_router(tool_builder_router)
 
 from nexus.hackerone_api import router as hackerone_router
-app.include_router(hackerone_router)
+app.include_router(hackerone_router, dependencies=[Depends(_require_operator_session)])

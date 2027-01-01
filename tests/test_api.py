@@ -22,8 +22,10 @@ def test_chat_requires_provider_configuration(monkeypatch):
     monkeypatch.delenv("NEXUS_API_KEY", raising=False)
     monkeypatch.delenv("NEXUS_MODEL", raising=False)
 
+    monkeypatch.setenv("NEXUS_CHAT_API_TOKEN", "test-chat-token")
     response = client.post(
         "/api/chat",
+        headers={"Authorization": "Bearer test-chat-token"},
         json={"messages": [{"role": "user", "content": "سلام"}]},
     )
 
@@ -171,15 +173,20 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
 
     monkeypatch.setattr(api, "_public_dns_check", public_dns_stub)
     monkeypatch.setattr(agent_ui, "_public_dns_check", public_dns_stub)
-    monkeypatch.setenv("NEXUS_AGENT_TOKEN", "test-agent-token")
+    monkeypatch.setenv("NEXUS_UI_PASSWORD", "test-ui-password")
+    monkeypatch.setenv("NEXUS_UI_SESSION_SECRET", "x" * 48)
+    monkeypatch.setenv("NEXUS_COOKIE_SECURE", "false")
+    client.cookies.clear()
+    login = client.post("/api/session/login", headers={"Origin": "https://testserver", "Host": "testserver"}, json={"password": "test-ui-password"})
+    assert login.status_code == 200
     api._agent_jobs.clear()
     api._agent_pending.clear()
     _dispatch_last_run.clear()
-
+    monkeypatch.setenv("NEXUS_AGENT_TOKEN", "test-agent-token")
 
     cross_origin = client.post(
         "/api/agent/dispatch",
-        headers={"Origin": "https://attacker.example", "Host": "nexus-security-ai-cqwz.onrender.com"},
+        headers={"Origin": "https://attacker.example", "Host": "testserver"},
         json={
             "program_handle": "test-program",
             "target": "app.heavendesigns.in",
@@ -191,7 +198,7 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
 
     denied = client.post(
         "/api/agent/dispatch",
-        headers={"Origin": "https://nexus-security-ai-cqwz.onrender.com", "Host": "nexus-security-ai-cqwz.onrender.com"},
+        headers={"Origin": "https://testserver", "Host": "testserver"},
         json={
             "program_handle": "test-program",
             "target": "app.heavendesigns.in",
@@ -203,7 +210,7 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
 
     created = client.post(
         "/api/agent/dispatch",
-        headers={"Origin": "https://nexus-security-ai-cqwz.onrender.com", "Host": "nexus-security-ai-cqwz.onrender.com"},
+        headers={"Origin": "https://testserver", "Host": "testserver"},
         json={
             "program_handle": "test-program",
             "target": "https://outside.example/",
@@ -237,6 +244,8 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
     assert submitted.status_code == 200
     completed = client.get(f"/api/agent/status/{job_id}")
     assert completed.json()["job"]["status"] == "completed"
+    client.post("/api/session/logout", headers={"Origin": "https://testserver", "Host": "testserver"})
+    client.cookies.clear()
 
 
 def test_chat_provider_is_pinned_to_openrouter_free_router(monkeypatch):
@@ -269,6 +278,7 @@ def test_chat_provider_rejects_non_openrouter_base_url(monkeypatch):
 
 def test_chat_continues_when_provider_hits_output_limit(monkeypatch):
     from nexus import api
+    monkeypatch.setenv("NEXUS_CHAT_API_TOKEN", "test-chat-token")
 
     monkeypatch.setenv("NEXUS_API_BASE_URL", "https://openrouter.ai/api/v1")
     monkeypatch.setenv("NEXUS_API_KEY", "test-openrouter-key")
@@ -306,6 +316,7 @@ def test_chat_continues_when_provider_hits_output_limit(monkeypatch):
 
     response = client.post(
         "/api/chat",
+        headers={"Authorization": "Bearer test-chat-token"},
         json={"messages": [{"role": "user", "content": "یک گزارش کامل بده"}]},
     )
 
@@ -322,6 +333,7 @@ def test_chat_continues_when_provider_hits_output_limit(monkeypatch):
 
 def test_chat_reports_truncated_when_continuation_budget_is_exhausted(monkeypatch):
     from nexus import api
+    monkeypatch.setenv("NEXUS_CHAT_API_TOKEN", "test-chat-token")
 
     monkeypatch.setenv("NEXUS_API_BASE_URL", "https://openrouter.ai/api/v1")
     monkeypatch.setenv("NEXUS_API_KEY", "test-openrouter-key")
@@ -351,6 +363,7 @@ def test_chat_reports_truncated_when_continuation_budget_is_exhausted(monkeypatc
 
     response = client.post(
         "/api/chat",
+        headers={"Authorization": "Bearer test-chat-token"},
         json={"messages": [{"role": "user", "content": "یک گزارش کامل بده"}]},
     )
 
@@ -391,3 +404,55 @@ def test_chat_provider_uses_openrouter_when_abliteration_key_missing(monkeypatch
 
     assert len(providers) == 1
     assert providers[0]["name"] == "OpenRouter Free Router"
+
+
+
+def test_chat_rejects_missing_authentication(monkeypatch):
+    monkeypatch.setenv("NEXUS_CHAT_API_TOKEN", "test-chat-token")
+    response = client.post(
+        "/api/chat",
+        json={"messages": [{"role": "user", "content": "سلام"}]},
+    )
+    assert response.status_code == 401
+
+
+def test_live_assessment_requires_server_verified_program_scope(monkeypatch):
+    monkeypatch.setenv("NEXUS_UI_PASSWORD", "test-ui-password")
+    monkeypatch.setenv("NEXUS_UI_SESSION_SECRET", "x" * 48)
+    monkeypatch.setenv("NEXUS_COOKIE_SECURE", "false")
+    client.cookies.clear()
+    login = client.post(
+        "/api/session/login",
+        headers={"Origin": "https://testserver", "Host": "testserver"},
+        json={"password": "test-ui-password"},
+    )
+    assert login.status_code == 200
+    response = client.post(
+        "/api/assessment",
+        headers={"Origin": "https://testserver", "Host": "testserver"},
+        json={"target": "example.com", "authorization_confirmed": True},
+    )
+    assert response.status_code == 403
+    client.post("/api/session/logout", headers={"Origin": "https://testserver", "Host": "testserver"})
+    client.cookies.clear()
+
+
+def test_kali_ui_dispatch_requires_agent_token(monkeypatch):
+    from nexus import agent_ui
+    from nexus.agent_ui import _dispatch_last_run
+
+    _dispatch_last_run.clear()
+    response = client.post(
+        "/api/agent/dispatch",
+        headers={
+            "Origin": "https://nexus-security-ai-cqwz.onrender.com",
+            "Host": "nexus-security-ai-cqwz.onrender.com",
+        },
+        json={
+            "program_handle": "test-program",
+            "target": "app.heavendesigns.in",
+            "tool": "passive_recon",
+            "authorization_confirmed": True,
+        },
+    )
+    assert response.status_code == 401

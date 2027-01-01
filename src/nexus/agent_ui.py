@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from nexus.api import _AGENT_MAX_QUEUE, _agent_jobs, _agent_pending, _public_dns_check
+from nexus.api import _AGENT_MAX_QUEUE, _agent_jobs, _agent_pending, _public_dns_check, _require_operator_session
 from nexus.hackerone_api import assert_eligible_host
 router = APIRouter()
 _dispatch_last_run: dict[str, float] = {}
@@ -25,6 +25,7 @@ class AgentDispatchRequest(BaseModel):
 
 @router.post("/api/agent/dispatch")
 async def dispatch_agent_job(payload: AgentDispatchRequest, request: Request) -> dict:
+    _require_operator_session(request)
     if not payload.authorization_confirmed:
         raise HTTPException(status_code=403, detail="ابتدا مجوز و مالکیت هدف را تأیید کن.")
 
@@ -88,6 +89,7 @@ class LabDispatchRequest(BaseModel):
 
 @router.post("/api/agent/lab/dispatch")
 async def dispatch_lab_exercise(payload: LabDispatchRequest, request: Request) -> dict:
+    _require_operator_session(request)
     origin = request.headers.get("origin", "")
     request_host = request.headers.get("host", "").lower()
     parsed_origin = urlparse(origin)
@@ -116,7 +118,8 @@ async def dispatch_lab_exercise(payload: LabDispatchRequest, request: Request) -
 
 
 @router.get("/api/agent/status/{job_id}")
-async def agent_job_status(job_id: str) -> dict:
+async def agent_job_status(job_id: str, request: Request) -> dict:
+    _require_operator_session(request)
     # The unguessable 128-bit job ID acts as a read-only status capability.
     job = _agent_jobs.get(job_id)
     if not job:

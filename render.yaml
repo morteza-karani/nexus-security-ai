@@ -14,6 +14,16 @@ services:
         sync: false
       - key: NEXUS_API_ADMIN_KEY
         sync: false
+      - key: NEXUS_UI_PASSWORD
+        sync: false
+      - key: NEXUS_UI_SESSION_SECRET
+        sync: false
+      - key: NEXUS_COOKIE_SECURE
+        value: true
+      - key: NEXUS_AGENT_TOKEN
+        sync: false
+      - key: NEXUS_CHAT_API_TOKEN
+        sync: false
       - key: DATABASE_URL
         sync: false
       - key: NEXUS_MODEL

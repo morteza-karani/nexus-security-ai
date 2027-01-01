@@ -10,7 +10,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from nexus.api import _AGENT_MAX_QUEUE, _agent_jobs, _agent_pending, _chat_providers, _public_dns_check
+from nexus.api import _AGENT_MAX_QUEUE, _agent_jobs, _agent_pending, _chat_providers, _public_dns_check, _require_operator_session
 from nexus.tool_factory import blueprint_prompt, parse_blueprint_response
  
 router = APIRouter()
@@ -25,6 +25,7 @@ class BuildToolRequest(BaseModel):
 
 @router.post("/api/agent/build-tool")
 async def build_tool(payload: BuildToolRequest, request: Request) -> dict:
+    _require_operator_session(request)
     if not payload.authorization_confirmed:
         raise HTTPException(status_code=403, detail="ابتدا مجوز و مالکیت هدف را تأیید کن.")
     origin = request.headers.get("origin", "")

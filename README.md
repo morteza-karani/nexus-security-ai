@@ -42,6 +42,18 @@ uvicorn nexus.api:app --reload
 
 Open http://127.0.0.1:8000
 
+## Browser operator authentication
+
+The browser UI uses a short-lived signed session cookie; the server-side password and signing secret are never placed in JavaScript or local storage. Configure these secrets in Render Environment Variables before enabling the UI:
+
+- `NEXUS_UI_PASSWORD`: a unique, strong operator password.
+- `NEXUS_UI_SESSION_SECRET`: at least 32 random characters; keep it private and rotate it to invalidate all sessions.
+- `NEXUS_COOKIE_SECURE=true`: keep enabled for HTTPS deployments (the default).
+- `NEXUS_AGENT_TOKEN`: separate machine-to-machine token used only by the connected Kali agent.
+- `NEXUS_CHAT_API_TOKEN`: optional legacy Bearer token for trusted API clients; do not place it in browser code.
+
+The browser session expires after 12 hours and is HttpOnly, SameSite=Strict, and Secure by default. Browser chat and operator-dispatched jobs require the signed session and same-origin requests. Kali polling/result endpoints continue to require the separate agent token. If the two UI session secrets are absent, browser login fails closed. Never reuse the OpenRouter key as an operator password or session secret.
+
 ## Configure OpenRouter free models
 
 NEXUS uses the existing OpenRouter API key and the `openrouter/free` router. OpenRouter selects an available zero-priced text model for each request; no separate Gemini, NVIDIA, Groq, or other provider key is needed.
