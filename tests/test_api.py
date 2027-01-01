@@ -278,6 +278,7 @@ def test_chat_provider_rejects_non_openrouter_base_url(monkeypatch):
 
 def test_chat_continues_when_provider_hits_output_limit(monkeypatch):
     from nexus import api
+    monkeypatch.setenv("NEXUS_CHAT_API_TOKEN", "test-chat-token")
 
     monkeypatch.setenv("NEXUS_API_BASE_URL", "https://openrouter.ai/api/v1")
     monkeypatch.setenv("NEXUS_API_KEY", "test-openrouter-key")
@@ -315,6 +316,7 @@ def test_chat_continues_when_provider_hits_output_limit(monkeypatch):
 
     response = client.post(
         "/api/chat",
+        headers={"Authorization": "Bearer test-chat-token"},
         json={"messages": [{"role": "user", "content": "یک گزارش کامل بده"}]},
     )
 
@@ -331,6 +333,7 @@ def test_chat_continues_when_provider_hits_output_limit(monkeypatch):
 
 def test_chat_reports_truncated_when_continuation_budget_is_exhausted(monkeypatch):
     from nexus import api
+    monkeypatch.setenv("NEXUS_CHAT_API_TOKEN", "test-chat-token")
 
     monkeypatch.setenv("NEXUS_API_BASE_URL", "https://openrouter.ai/api/v1")
     monkeypatch.setenv("NEXUS_API_KEY", "test-openrouter-key")
@@ -360,6 +363,7 @@ def test_chat_reports_truncated_when_continuation_budget_is_exhausted(monkeypatc
 
     response = client.post(
         "/api/chat",
+        headers={"Authorization": "Bearer test-chat-token"},
         json={"messages": [{"role": "user", "content": "یک گزارش کامل بده"}]},
     )
 
