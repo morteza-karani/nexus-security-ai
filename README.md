@@ -109,3 +109,68 @@ Read-only endpoints:
 The web interface can load all paginated programs and structured-scope assets visible to the account (up to HackerOne's documented 10,000-scope pagination limit). It shows assets marked eligible or ineligible by HackerOne. When a HackerOne program is selected, requests are revalidated server-side against its live structured scope; only an exact eligible HTTPS root host is accepted. When no program is selected, the manually entered HTTPS host is accepted only with explicit per-request owner/authorized-operator confirmation and public-DNS validation. Wildcards and path-scoped entries are not widened into host-level permission. The integration does not submit reports or change HackerOne data.
 
 This is a dynamic scope feed, not blanket permission to test every asset. Program policy, asset eligibility, exclusions, rate limits, and current program state must be reviewed before testing. The per-run authorization confirmation and server-side public-DNS checks remain in force in both modes. A structured-scope entry alone does not override program policy or authorize destructive, credential-based, or denial-of-service testing.
+
+
+## NEXUS AI Engine — hybrid runtime architecture
+
+### Goal
+
+NEXUS AI is a model-runtime and routing layer, not a newly trained foundation model. It provides one stable interface for local GGUF models and optional OpenAI-compatible cloud providers. The default policy is zero required API spend: no paid fallback, no automatic credit purchase, and no cloud request unless an operator has configured and enabled that provider.
+
+### Architecture
+
+```text
+NEXUS UI / Security Agents / Business Agents
+                  |
+          NEXUS API Gateway
+          (auth, quotas, audit)
+                  |
+          NEXUS Model Router
+          (policy + capability)
+             /          \
+            /            \
+   Local Runtime      Cloud Adapters
+   llama.cpp          OpenAI-compatible
+   GGUF models        OpenRouter Free (optional)
+            \            /
+             \          /
+          Common Chat Interface
+                  |
+        Memory / Retrieval (RAG)
+                  |
+       Approved NEXUS Agent Tools
+```
+
+### Runtime decisions
+
+- **Local inference:** use `llama.cpp` server with a small quantized GGUF model. The local runtime is optional and runs on the operator's own machine; it is not installed in the existing Render web service.
+- **Compatibility:** expose an OpenAI-compatible `/v1/chat/completions` interface from the local runtime. An optional Ollama adapter may be added for `/api/chat` and `/api/generate` compatibility, without making Ollama a hard dependency.
+- **Cloud inference:** retain the existing OpenRouter `openrouter/free` adapter as opt-in fallback. Only explicitly configured zero-priced routes are allowed by default.
+- **Routing:** select local first when healthy and sufficiently capable; otherwise use an enabled free cloud route. If no eligible free route exists, return a clear unavailable response rather than selecting a paid model.
+- **Spend guard:** cloud adapters must expose provider, model, price class, and estimated usage metadata. Paid routes are disabled unless separately enabled with an explicit spending cap. No auto top-up or subscription.
+- **Memory:** begin with local file-backed conversation and knowledge storage. Add embeddings/vector retrieval only after measuring RAM and disk use; do not add a hosted database or paid embedding service in the first milestone.
+- **Security:** provider secrets stay server-side; local runtime binds to loopback by default; remote access requires authenticated gateway access. Prompts and retrieved documents are untrusted input. Agent tool execution remains separately allowlisted and authorization-gated.
+
+### Hardware profile and deployment boundary
+
+The initial target is a Windows 10 machine with 8 GB RAM and an older mobile CPU. The first local model must therefore be small and quantized; model download is deferred until disk space, network conditions, and exact model size are checked. The Render Free service remains a lightweight API/control plane and must not host local model weights or inference workloads.
+
+### Delivery milestones
+
+1. **Architecture and provider contracts:** define runtime interfaces, configuration, health checks, and no-paid-fallback policy.
+2. **Local runtime proof of concept:** run a small GGUF model with llama.cpp on the operator PC; measure memory, response time, and stability before selecting a default model.
+3. **Router integration:** add local and cloud adapters behind one interface; preserve existing NEXUS chat contract.
+4. **Memory and retrieval:** add local knowledge indexing and source-aware retrieval.
+5. **Agent integration:** expose model capabilities to approved NEXUS agents, retaining explicit target scope and human authorization for security actions.
+6. **Hardening:** authentication, per-user/global quotas, audit logs, prompt-injection defenses, and tests.
+
+### Initial configuration contract
+
+- `NEXUS_LOCAL_ENABLED=false` until local runtime is installed and health-checked.
+- `NEXUS_LOCAL_BASE_URL=http://127.0.0.1:8080/v1` for the local OpenAI-compatible endpoint.
+- `NEXUS_LOCAL_MODEL` identifies the locally loaded model.
+- `NEXUS_CLOUD_ENABLED=false` unless the operator explicitly enables the existing free cloud adapter.
+- `NEXUS_ALLOW_PAID_MODELS=false` always by default.
+- `NEXUS_MAX_CLOUD_SPEND_USD=0` by default; a positive cap requires explicit operator approval.
+
+This document describes the target architecture only. It does not claim that a local model runtime has been installed, that inference has been tested, or that any production deployment has changed.
