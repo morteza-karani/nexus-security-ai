@@ -92,3 +92,21 @@ def test_session_configuration_fails_closed(monkeypatch):
         json={"password": "anything"},
     )
     assert response.status_code == 503
+
+
+def test_operator_login_rate_limits_repeated_failures(monkeypatch):
+    from nexus import api
+    configure(monkeypatch)
+    api._login_attempts.clear()
+    headers = {"Origin": "https://testserver", "Host": "testserver"}
+    for _ in range(5):
+        response = client.post(
+            "/api/session/login", headers=headers, json={"password": "wrong-password"}
+        )
+        assert response.status_code == 401
+    limited = client.post(
+        "/api/session/login", headers=headers, json={"password": "test-operator-password"}
+    )
+    assert limited.status_code == 429
+    api._login_attempts.clear()
+    client.cookies.clear()
