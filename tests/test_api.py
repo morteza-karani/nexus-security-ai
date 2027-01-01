@@ -412,12 +412,25 @@ def test_chat_rejects_missing_authentication(monkeypatch):
     assert response.status_code == 401
 
 
-def test_live_assessment_requires_server_verified_program_scope():
+def test_live_assessment_requires_server_verified_program_scope(monkeypatch):
+    monkeypatch.setenv("NEXUS_UI_PASSWORD", "test-ui-password")
+    monkeypatch.setenv("NEXUS_UI_SESSION_SECRET", "x" * 48)
+    monkeypatch.setenv("NEXUS_COOKIE_SECURE", "false")
+    client.cookies.clear()
+    login = client.post(
+        "/api/session/login",
+        headers={"Origin": "https://testserver", "Host": "testserver"},
+        json={"password": "test-ui-password"},
+    )
+    assert login.status_code == 200
     response = client.post(
         "/api/assessment",
+        headers={"Origin": "https://testserver", "Host": "testserver"},
         json={"target": "example.com", "authorization_confirmed": True},
     )
     assert response.status_code == 403
+    client.post("/api/session/logout", headers={"Origin": "https://testserver", "Host": "testserver"})
+    client.cookies.clear()
 
 
 def test_kali_ui_dispatch_requires_agent_token(monkeypatch):
