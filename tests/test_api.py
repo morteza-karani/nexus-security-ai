@@ -177,7 +177,7 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
     monkeypatch.setenv("NEXUS_UI_SESSION_SECRET", "x" * 48)
     monkeypatch.setenv("NEXUS_COOKIE_SECURE", "false")
     client.cookies.clear()
-    login = client.post("/api/session/login", headers={"Origin": "http://testserver", "Host": "testserver"}, json={"password": "test-ui-password"})
+    login = client.post("/api/session/login", headers={"Origin": "https://testserver", "Host": "testserver"}, json={"password": "test-ui-password"})
     assert login.status_code == 200
     api._agent_jobs.clear()
     api._agent_pending.clear()
@@ -198,7 +198,7 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
 
     denied = client.post(
         "/api/agent/dispatch",
-        headers={"Origin": "http://testserver", "Host": "testserver"},
+        headers={"Origin": "https://testserver", "Host": "testserver"},
         json={
             "program_handle": "test-program",
             "target": "app.heavendesigns.in",
@@ -210,7 +210,7 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
 
     created = client.post(
         "/api/agent/dispatch",
-        headers={"Origin": "http://testserver", "Host": "testserver"},
+        headers={"Origin": "https://testserver", "Host": "testserver"},
         json={
             "program_handle": "test-program",
             "target": "https://outside.example/",
@@ -244,7 +244,7 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
     assert submitted.status_code == 200
     completed = client.get(f"/api/agent/status/{job_id}")
     assert completed.json()["job"]["status"] == "completed"
-    client.post("/api/session/logout", headers={"Origin": "http://testserver", "Host": "testserver"})
+    client.post("/api/session/logout", headers={"Origin": "https://testserver", "Host": "testserver"})
     client.cookies.clear()
 
 
