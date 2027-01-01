@@ -124,7 +124,7 @@ async def session_status(request: Request) -> dict:
 @app.post("/api/session/logout")
 async def logout_operator(request: Request, response: Response) -> dict:
     _require_operator_session(request)
-    response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, secure=True, samesite="strict")
+    response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, secure=os.getenv("NEXUS_COOKIE_SECURE", "true").strip().lower() not in {"0", "false", "no"}, samesite="strict")
     return {"authenticated": False}
 
 
