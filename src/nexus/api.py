@@ -18,7 +18,7 @@ from typing import Literal
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -959,4 +959,4 @@ from nexus.tool_builder_api import router as tool_builder_router
 app.include_router(tool_builder_router)
 
 from nexus.hackerone_api import router as hackerone_router
-app.include_router(hackerone_router)
+app.include_router(hackerone_router, dependencies=[Depends(_require_operator_session)])
