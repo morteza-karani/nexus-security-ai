@@ -195,8 +195,47 @@ hackeroneAsset?.addEventListener('change', () => {
   if (hackeroneAsset.value) targetInput.value = 'https://' + hackeroneAsset.value.replace(/^https?:\/\//i, '').replace(/\/$/, '') + '/';
 });
 
+const loginDialog = document.getElementById("loginDialog");
+const loginForm = document.getElementById("loginForm");
+const operatorPassword = document.getElementById("operatorPassword");
+const loginError = document.getElementById("loginError");
+loginForm?.addEventListener("submit", async event => {
+  event.preventDefault();
+  loginError.textContent = "";
+  const submit = document.getElementById("loginSubmit");
+  submit.disabled = true;
+  try {
+    const response = await fetch("/api/session/login", {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: operatorPassword.value })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || "ورود انجام نشد.");
+    operatorPassword.value = "";
+    loginDialog.close();
+    notify("ورود امن انجام شد.");
+    checkHealth();
+  } catch (error) {
+    loginError.textContent = error.message || "ارتباط با سرور برقرار نشد.";
+  } finally { submit.disabled = false; }
+});
+document.getElementById("logoutBtn")?.addEventListener("click", async () => {
+  try {
+    const response = await fetch("/api/session/logout", { method: "POST", credentials: "same-origin" });
+    if (!response.ok) throw new Error("خروج انجام نشد.");
+    window.location.reload();
+  } catch (error) { notify(error.message || "خروج انجام نشد."); }
+});
+
 async function checkHealth() {
   try {
+    const sessionResponse = await fetch("/api/session/status", { credentials: "same-origin" });
+    const session = await sessionResponse.json();
+    if (!session.authenticated) {
+      if (!loginDialog.open) loginDialog.showModal();
+      return;
+    }
     const response = await fetch('/api/health');
     const data = await response.json();
     if (data.model_configured) {
