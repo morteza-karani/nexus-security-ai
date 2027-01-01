@@ -94,6 +94,9 @@ def _require_operator_session(request: Request) -> None:
             raise HTTPException(status_code=403, detail="درخواست تغییردهنده باید از مبدأ اصلی NEXUS ارسال شود.")
 
 
+_login_attempts: dict[str, list[int]] = {}
+
+
 @app.post("/api/session/login")
 async def login_operator(payload: SessionLoginRequest, request: Request, response: Response) -> dict:
     expected = os.getenv("NEXUS_UI_PASSWORD", "").strip()
@@ -104,8 +107,16 @@ async def login_operator(payload: SessionLoginRequest, request: Request, respons
     parsed = urlparse(origin)
     if not origin or parsed.scheme not in {"https", "http"} or parsed.netloc.lower() != request.headers.get("host", "").lower():
         raise HTTPException(status_code=403, detail="ورود فقط از مبدأ اصلی NEXUS مجاز است.")
+    client_ip = request.client.host if request.client else "unknown"
+    now = int(time.time())
+    attempts = [stamp for stamp in _login_attempts.get(client_ip, []) if now - stamp < 900]
+    _login_attempts[client_ip] = attempts
+    if len(attempts) >= 5:
+        raise HTTPException(status_code=429, detail="تعداد تلاش ورود بیش از حد است؛ ۱۵ دقیقه بعد دوباره تلاش کن.")
     if not hmac.compare_digest(payload.password, expected):
+        attempts.append(now)
         raise HTTPException(status_code=401, detail="رمز اپراتور صحیح نیست.")
+    _login_attempts.pop(client_ip, None)
     issued_at = int(time.time())
     value = f"{issued_at}.{_session_signature(issued_at, secret)}"
     response.set_cookie(
