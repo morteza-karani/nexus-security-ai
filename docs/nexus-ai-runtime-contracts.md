@@ -1,9 +1,14 @@
 ## NEXUS AI provider-contract milestone
 
-The first runtime-contract milestone adds `nexus.ai_runtime` with typed
-request/response and provider metadata contracts plus a local-first router.
-Provider adapters are injected; this module does not make network requests,
-download model weights, load native runtimes, or execute agent tools.
+The runtime-contract milestone adds `nexus.ai_runtime` with typed request /
+response and provider metadata contracts plus a local-first router.
+
+The optional `nexus.ai_local.LlamaCppHTTPProvider` adapter speaks the
+OpenAI-compatible chat-completions API exposed by a llama.cpp server. It is
+restricted to plain HTTP on localhost / loopback addresses, rejects redirects,
+and uses bounded request timeouts. It does not start the server or download
+model weights. The adapter is not enabled or wired into the application API
+automatically.
 
 Policy guarantees:
 - Local inference is considered only when `NEXUS_LOCAL_ENABLED=true`.
@@ -15,6 +20,7 @@ Policy guarantees:
 - `NEXUS_MAX_CLOUD_SPEND_USD` defaults to zero. Paid routing is not implemented
   in this milestone and requires a separately reviewed change.
 
-The provider contracts are not yet connected to `/api/chat`. That integration
-will follow after adapter tests and compatibility review. The current milestone
-uses fake providers in unit tests and requires no external service or API key.
+Unit tests use mocked HTTP responses and fake providers; they do not require a
+running llama.cpp process, model files, network access, or API keys. The
+provider contracts are not yet connected to `/api/chat`; that integration
+requires compatibility review and a separate change.
