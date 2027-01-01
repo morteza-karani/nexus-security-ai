@@ -173,7 +173,12 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
 
     monkeypatch.setattr(api, "_public_dns_check", public_dns_stub)
     monkeypatch.setattr(agent_ui, "_public_dns_check", public_dns_stub)
-    monkeypatch.setenv("NEXUS_AGENT_TOKEN", "test-agent-token")
+    monkeypatch.setenv("NEXUS_UI_PASSWORD", "test-ui-password")
+    monkeypatch.setenv("NEXUS_UI_SESSION_SECRET", "x" * 48)
+    monkeypatch.setenv("NEXUS_COOKIE_SECURE", "false")
+    client.cookies.clear()
+    login = client.post("/api/session/login", headers={"Origin": "http://testserver", "Host": "testserver"}, json={"password": "test-ui-password"})
+    assert login.status_code == 200
     api._agent_jobs.clear()
     api._agent_pending.clear()
     _dispatch_last_run.clear()
@@ -181,7 +186,7 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
 
     cross_origin = client.post(
         "/api/agent/dispatch",
-        headers={"Origin": "https://attacker.example", "Host": "nexus-security-ai-cqwz.onrender.com", "Authorization": "Bearer test-agent-token"},
+        headers={"Origin": "https://attacker.example", "Host": "testserver"},
         json={
             "program_handle": "test-program",
             "target": "app.heavendesigns.in",
@@ -193,7 +198,7 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
 
     denied = client.post(
         "/api/agent/dispatch",
-        headers={"Origin": "https://nexus-security-ai-cqwz.onrender.com", "Host": "nexus-security-ai-cqwz.onrender.com", "Authorization": "Bearer test-agent-token"},
+        headers={"Origin": "http://testserver", "Host": "testserver"},
         json={
             "program_handle": "test-program",
             "target": "app.heavendesigns.in",
@@ -205,7 +210,7 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
 
     created = client.post(
         "/api/agent/dispatch",
-        headers={"Origin": "https://nexus-security-ai-cqwz.onrender.com", "Host": "nexus-security-ai-cqwz.onrender.com"},
+        headers={"Origin": "http://testserver", "Host": "testserver"},
         json={
             "program_handle": "test-program",
             "target": "https://outside.example/",
@@ -216,7 +221,7 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
     assert created.status_code == 200
     job_id = created.json()["job"]["job_id"]
 
-    queued = client.get(f"/api/agent/status/{job_id}", headers={"Authorization": "Bearer test-agent-token"})
+    queued = client.get(f"/api/agent/status/{job_id}")
     assert queued.status_code == 200
     assert queued.json()["job"]["status"] == "queued"
 
@@ -239,6 +244,8 @@ def test_kali_ui_dispatch_is_scope_limited_and_returns_status(monkeypatch):
     assert submitted.status_code == 200
     completed = client.get(f"/api/agent/status/{job_id}")
     assert completed.json()["job"]["status"] == "completed"
+    client.post("/api/session/logout", headers={"Origin": "http://testserver", "Host": "testserver"})
+    client.cookies.clear()
 
 
 def test_chat_provider_is_pinned_to_openrouter_free_router(monkeypatch):
