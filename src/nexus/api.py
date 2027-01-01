@@ -232,6 +232,7 @@ async def health() -> dict:
 
 @app.post("/api/assessment")
 async def live_assessment(request: AssessmentRequest, http_request: Request) -> dict:
+    _require_operator_session(http_request)
     if not request.authorization_confirmed or not request.program_handle:
         raise HTTPException(status_code=403, detail="اجرای ارزیابی فقط با تأیید سروری Scope یک برنامه مجاز و تأیید کاربر امکان‌پذیر است.")
 
